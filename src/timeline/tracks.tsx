@@ -76,6 +76,9 @@ export function drawTracks(v: TracksView) {
       </g>
     )
   }
+  // Where the periods lie: a link passes under them, with air around, as under a line (see the overpass mask).
+  const boxes = [...per.flatMap((ps, ci) => ps.map(p => ({ p, x: X(ci), ext: extOf(ci) }))), ...own.map(p => ({ p, x: TR, ext: undefined }))]
+    .map(({ p, x, ext }) => ({ id: p.id, L: x + LW / 2, R: x + PG + p.lane * P + PW, ...boxOf(p, ext ?? [-Infinity, Infinity]) }))
   // Every period with its line's x, for the names that ride the screen.
   const named: { p: PeriodView; x: number; ext?: number[] }[] = [...per.flatMap((ps, ci) => ps.map(p => ({ p, x: X(ci), ext: extOf(ci) }))), ...own.map(p => ({ p, x: TR }))]
   // A period's name stays on screen while its period is: just under the top, within the period.
@@ -110,7 +113,7 @@ export function drawTracks(v: TracksView) {
     if (r.stations.length > 1) return (
       <g key={i} className="bar" style={{ animationDelay: `${-((i * 0.77) % 3)}s` }}>
         {share(r.stations.map(s => ({ x: X(s.ci, i), color: s.col.color })), Math.min(...sx), Math.max(...sx), 4)
-          .map(g => <rect key={g.k} className="seg" style={{ fill: g.color, clipPath: g.clip }} x={Math.min(...sx)} y={y - 4} width={Math.max(...sx) - Math.min(...sx)} height="8" />)}
+          .map(g => <rect key={g.k} className="seg" mask="url(#overpass)" style={{ fill: g.color, clipPath: g.clip }} x={Math.min(...sx)} y={y - 4} width={Math.max(...sx) - Math.min(...sx)} height="8" />)}
         {r.stations.map(s => <circle key={s.ci} className={cls} style={{ '--l': s.col.color }} cx={X(s.ci, i)} cy={y} r="12" />)}
       </g>
     )
@@ -150,7 +153,7 @@ export function drawTracks(v: TracksView) {
     const push = chips.some(c => Math.abs(c.x - f.x) < 1 && f.y + 4 > chipY(c, vt) && f.y - 4 < chipY(c, vt) + c.h)
     return (
       <g key={f.i + '-' + f.ci} className={`cross${push ? ' push' : ''}`} style={{ '--l': f.c.color }}>
-        <path className="air" d={`M${f.x} ${f.y - 9} V${f.y + 9}`} />
+        <path className="air" mask="url(#overpass)" d={`M${f.x} ${f.y - 9} V${f.y + 9}`} />
         <path className="thru" d={`M${f.x} ${f.y - 10} V${f.y + 10}`} />
       </g>
     )
@@ -168,6 +171,11 @@ export function drawTracks(v: TracksView) {
             <mask id="underpass" maskUnits="userSpaceOnUse" x={-9999} y={-9999} width={99999} height={99999}>
               <rect x={-9999} y={-9999} width={99999} height={99999} fill="#fff" />
               {tracks.map(k => k?.solid && <path key={k.c.id} d={toD(k.solid)} fill="none" stroke="#000" strokeWidth={LW + 8} />)}
+            </mask>
+            {/* The periods, with the same air around them: the links between lines pass under them too. */}
+            <mask id="overpass" maskUnits="userSpaceOnUse" x={-9999} y={-9999} width={99999} height={99999}>
+              <rect x={-9999} y={-9999} width={99999} height={99999} fill="#fff" />
+              {boxes.map(b => <rect key={b.id} x={b.L} y={b.top - 4} width={b.R - b.L + 4} height={b.bot - b.top + 8} fill="#000" />)}
             </mask>
           </defs>
           {/* Links to the trunk pass under the lines, like an underpass; the trunk lies over them. */}
