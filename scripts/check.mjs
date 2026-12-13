@@ -1,7 +1,7 @@
 // Run: node check.mjs
 import assert from 'node:assert/strict'
-await (await import('../src/storage.js')).demo() // the fictional demo life
-const { buildView, branches, EVENTS, periodsOf } = await import('../src/model.js')
+await (await import('../src/storage.ts')).demo() // the fictional demo life
+const { buildView, branches, EVENTS, periodsOf } = await import('../src/model.ts')
 
 const root = buildView([])
 const stops = root.rows.filter(r => !r.oggi)

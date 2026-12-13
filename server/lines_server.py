@@ -1124,7 +1124,7 @@ def seed_demo(argv):
     if any(store.get(k) for k in ("paths", "events")):
         sys.exit(f"{DB} already has data: delete it to seed again")
     js = "import * as d from %s; console.log(JSON.stringify({LINES: d.LINES, EVENTS: d.EVENTS, periods: d.PERIODS, todos: d.TODOS, notes: d.NOTES}))" % json.dumps(
-        (ROOT / "src" / "data.js").as_uri())
+        (ROOT / "src" / "data.ts").as_uri())
     d = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js], text=True))
     old = json.loads(Path(argv[0]).read_text()) if argv else {}
     paths = old.get("paths") or {}

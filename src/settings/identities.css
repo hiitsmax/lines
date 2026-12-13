@@ -1,4 +1,4 @@
-/* Settings › Identities and Activity (src/identities.jsx), in the settings' own band layout. */
+/* Settings › Identities and Activity (src/settings/identities.tsx), in the settings' own band layout. */
 .settings .irow-id { display: grid; grid-template-columns: minmax(140px, 220px) 110px 1fr auto; align-items: center; gap: 12px; padding: 4px 0; }
 .settings .irow-id .cname { font-weight: 600; }
 .settings small { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }

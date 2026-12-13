@@ -1,4 +1,4 @@
-// Replays a log saved with ?rec (Save) through wheel-gestures + src/paging.js on a simulated clock.
+// Replays a log saved with ?rec (Save) through wheel-gestures + src/paging.ts on a simulated clock.
 // node swipe-replay.mjs ~/Downloads/swipe-log-XXXX.json
 import fs from 'fs'
 const { log, w: W } = JSON.parse(fs.readFileSync(process.argv[2]))
@@ -8,7 +8,7 @@ globalThis.clearTimeout = x => { timers = timers.filter(t => t.id !== x) }
 Date.now = () => now
 const run = until => { for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > until) break; timers.shift(); now = t.at; t.f() } now = until }
 const { WheelGestures } = await import('wheel-gestures')
-const { paging } = await import('../src/paging.js')
+const { paging } = await import('../src/paging.ts')
 let pan = 0, side = 0, tw = null
 const panNow = () => { if (tw) { const p = Math.min(1, (now - tw.t0) / 1000 / tw.T); pan = tw.x0 + tw.d * (1 - (1 - p) ** 2); if (p >= 1) tw = null } return pan }
 const out = []

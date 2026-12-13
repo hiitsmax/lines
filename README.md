@@ -18,7 +18,7 @@ npm ci
 npm run demo
 ```
 
-Then open http://localhost:5180. The demo is the life of a fictional person (`src/data.js`). It runs in
+Then open http://localhost:5180. The demo is the life of a fictional person (`src/data.ts`). It runs in
 the browser only, keeps your changes in memory, and needs no server. Desktop only, with a trackpad.
 
 ## What you can do
@@ -68,16 +68,21 @@ history of who changed what.
 
 | Where | What |
 | --- | --- |
-| `src/App.jsx` | Most of the UI: timeline, zoom, periods, pages, settings, manifesto. Yes, it is long. |
-| `src/model.js` | Start here: how events become rows, lines and levels. |
-| `src/notes.jsx` | The notes page. |
-| `src/paging.js` | Sideways swipe between pages. |
-| `src/storage.js` | Sync with the server, sending only what changed (or the in-memory demo). |
-| `src/data.js` | The fictional demo life. |
+| `src/model.ts` | Start here: how events become rows, lines and levels. |
+| `src/types.ts` | The shapes of the data: paths, events, periods, bullets, notes, settings. |
+| `src/App.tsx` | The shell: places, pages side by side, history, the swipe between pages. |
+| `src/timeline/` | The line: `LineView.tsx` (zoom, hover, open event, period drawing), `tracks.tsx` (the SVG), `rows.tsx` (the list), `geometry.ts` and `time.ts` (pure layout), `usePinch.ts`. |
+| `src/pages/` | Bullets, the manifesto, and where the pages sit (`pages.ts`, `pan.tsx`). |
+| `src/settings/` | Settings, identities and the opening level. |
+| `src/lib/` | Small shared helpers: date labels, ids. |
+| `src/notes.tsx` | The notes page. |
+| `src/paging.ts` | Sideways swipe between pages. |
+| `src/storage.ts` | Sync with the server, sending only what changed (or the in-memory demo). |
+| `src/data.ts` | The fictional demo life. |
 | `server/lines_server.py` | Local API for the app and MCP server for agents. |
 | `server/store.py` | SQLite store: documents, audit, identities and keys. |
 | `docs/` | Product and design notes. |
-| `scripts/check.mjs` | A few asserts on the model: `npm test`. |
+| `scripts/check.mjs` | A few asserts on the model: `npm test`. `npm run typecheck` runs TypeScript. |
 
 ## License
 

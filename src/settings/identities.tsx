@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
-import { api } from './storage.js'
+import { api } from '../storage.ts'
 import './identities.css'
 
 // Settings › Identities: who may read and change Lines (you, and each agent or tunnel with its own key),
 // and Activity: every change, and who made it. Keys are shown once; the server keeps only their hash.
-const when = t => (t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'never')
+const when = (t: number | null) => (t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'never')
 
-export function Identities({ open }) {
-  const [ids, setIds] = useState([])
-  const [me, setMe] = useState(null)
-  const [log, setLog] = useState([])
-  const [shown, setShown] = useState(null)
-  const [err, setErr] = useState(null)
+// What the server answers (lines_server.py: identities, history).
+interface Key { hint: string; revoked_at: number | null; last_used_at: number | null }
+interface Identity { id: string; name: string; type: string; keys: Key[] }
+interface Change { id: number; at: string; by: string; doc: string; summary: string[] }
+
+export function Identities({ open }: { open: boolean }) {
+  const [ids, setIds] = useState<Identity[]>([])
+  const [me, setMe] = useState<string | null>(null)
+  const [log, setLog] = useState<Change[]>([])
+  const [shown, setShown] = useState<{ name: string; key: string } | null>(null)
+  const [err, setErr] = useState<string | null>(null)
   const [type, setType] = useState('agent')
   const load = () => Promise.all([api('identities'), api('history?limit=30')])
     .then(([i, h]) => { setIds(i.identities); setMe(i.me); setLog(h); setErr(null) }, e => setErr(e.message))
@@ -21,7 +26,7 @@ export function Identities({ open }) {
     const t = setInterval(load, 10000)
     return () => clearInterval(t)
   }, [open])
-  const act = (path, body, name) => api(path, body ?? {}).then(r => { if (r.key) setShown({ name, key: r.key }); return load() }, e => setErr(e.message))
+  const act = (path: string, body?: unknown, name?: string) => api(path, body ?? {}).then(r => { if (r.key) setShown({ name: name!, key: r.key }); return load() }, e => setErr(e.message))
 
   return (
     <>
@@ -46,7 +51,7 @@ export function Identities({ open }) {
                 <li key={i.id} className="irow-id">
                   <input className="cname" defaultValue={i.name} aria-label="Identity name"
                     onBlur={e => e.target.value.trim() && e.target.value !== i.name && act(`identities/${i.id}/rename`, { name: e.target.value })}
-                    onKeyDown={e => e.key === 'Enter' && e.target.blur()} />
+                    onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
                   <small className="kind">{i.type}{i.id === me ? ' · this app' : ''}</small>
                   <small>{live ? `key …${live.hint}` : 'no key'} · used {when(used || null)}</small>
                   {i.id !== me ? (
@@ -61,8 +66,9 @@ export function Identities({ open }) {
           </ul>
           <form className="addid" onSubmit={e => {
             e.preventDefault()
-            const name = e.target.name.value.trim()
-            if (name) act('identities', { name, type }, name).then(() => (e.target.name.value = ''))
+            const input = (e.target as HTMLFormElement & { name: HTMLInputElement }).name
+            const name = input.value.trim()
+            if (name) act('identities', { name, type }, name).then(() => (input.value = ''))
           }}>
             <input name="name" placeholder="Name, e.g. Codex" aria-label="New identity name" />
             <span className="seg" role="group" aria-label="Type">

@@ -2,17 +2,19 @@
 // it. The app reads them once at start (hydrate, before App loads), keeps a copy here, and write() sends
 // only the leaves that changed. When an agent changes something, the page reloads at the next quiet moment.
 const H = { 'x-path': '1' }
-let docs = {}
-const base = {}, timers = {}, busy = {}
+// The documents (paths, events, periods, prefs, todos, notes, font) are plain JSON: their shapes are in types.ts.
+let docs: Record<string, any> = {}
+const base: Record<string, any> = {}, timers: Record<string, ReturnType<typeof setTimeout> | null> = {}, busy: Record<string, boolean> = {}
 let seen = 0
-export let mode = 'real', fixedToday = null, me = null
+export let mode = 'real', fixedToday: string | null = null, me: string | null = null
 
-const json = v => JSON.stringify(v)
-const clone = v => (v === undefined ? undefined : JSON.parse(json(v)))
-const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v)
+const json = (v: unknown) => JSON.stringify(v)
+const clone = (v: any) => (v === undefined ? undefined : JSON.parse(json(v)))
+const plain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 // Leaves that differ: recursion into objects only, an array is one leaf; a missing from/to is an absent leaf.
-export function diff(a, b, path = []) {
+export interface Change { path: string[]; from: unknown; to: unknown }
+export function diff(a: unknown, b: unknown, path: string[] = []): Change[] {
   if (plain(a) && plain(b)) {
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap(k => diff(a[k], b[k], [...path, k]))
   }
@@ -20,15 +22,15 @@ export function diff(a, b, path = []) {
   return a === undefined && b === undefined ? [] : [{ path, from: a, to: b }]
 }
 
-export const read = (k, init) => docs[k] ?? init
-export function write(k, v) {
+export const read = <T,>(k: string, init?: T): T => docs[k] ?? init
+export function write(k: string, v: unknown) {
   docs[k] = clone(v)
   if (mode === 'demo') return // the static demo keeps changes in memory only
-  clearTimeout(timers[k])
+  clearTimeout(timers[k]!)
   timers[k] = setTimeout(() => push(k), 300)
 }
 
-async function push(k) {
+async function push(k: string): Promise<unknown> {
   timers[k] = null
   if (busy[k]) return (timers[k] = setTimeout(() => push(k), 300))
   const now = clone(docs[k]), changes = diff(base[k], now)
@@ -38,12 +40,12 @@ async function push(k) {
     const r = await fetch('/api/patch', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: json({ doc: k, changes }) })
     if (r.status === 409) { // someone changed the same thing meanwhile: theirs stays, the page reloads with it
       base[k] = (await (await fetch('/api/state', { headers: H })).json()).docs[k]
-      const last = +sessionStorage.getItem('path:conflict') || 0
-      sessionStorage.setItem('path:conflict', Date.now())
+      const last = +sessionStorage.getItem('path:conflict')! || 0
+      sessionStorage.setItem('path:conflict', String(Date.now()))
       if (Date.now() - last > 30000) return location.reload()
       return console.error('Lines: conflict again on', k, '- keeping this page as it is') // never a reload loop
     }
-    if (!r.ok) throw new Error(r.status)
+    if (!r.ok) throw new Error(String(r.status))
     base[k] = now
     const { version, prev } = await r.json()
     if (prev === seen) seen = version // else someone else wrote too: the poll will bring it in
@@ -55,7 +57,7 @@ async function push(k) {
 }
 
 const quiet = () => {
-  const a = document.activeElement
+  const a = document.activeElement as HTMLElement | null
   return !Object.values(timers).some(Boolean) && !Object.values(busy).some(Boolean) &&
     !(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
 }
@@ -72,17 +74,17 @@ async function poll() {
 
 // This browser's old data (before the server), sent once: the server keeps them in a file and takes the settings.
 function legacy() {
-  const out = {}
+  const out: Record<string, unknown> = {}
   for (const k of ['paths', 'events', 'periods', 'prefs', 'todos', 'notes']) {
-    try { const v = JSON.parse(localStorage.getItem(k)); if (v != null) out[k] = v } catch { /* not JSON */ }
+    try { const v = JSON.parse(localStorage.getItem(k)!); if (v != null) out[k] = v } catch { /* not JSON */ }
   }
   if (localStorage.getItem('font-id')) out.font = localStorage.getItem('font-id')
   return Object.keys(out).length ? out : null
 }
 
-// npm run demo: the fictional life of src/data.js, in memory, no server.
+// npm run demo: the fictional life of src/data.ts, in memory, no server.
 export async function demo() {
-  const d = await import('./data.js')
+  const d = await import('./data.ts')
   const events = Object.fromEntries(d.EVENTS.map(({ id, ...e }) => [String(id), e]))
   docs = { paths: { added: d.LINES.filter(l => l.id !== 'vita'), edit: {}, removed: [] }, events,
     periods: d.PERIODS, todos: d.TODOS, notes: d.NOTES }
@@ -112,7 +114,7 @@ export async function hydrate() {
 }
 
 // Settings › Identities and Activity talk to the same server.
-export const api = (path, body) => mode === 'demo' ? Promise.reject(new Error('not in the static demo: run the server'))
+export const api = (path: string, body?: unknown): Promise<any> => mode === 'demo' ? Promise.reject(new Error('not in the static demo: run the server'))
   : fetch('/api/' + path, body === undefined ? { headers: H }
   : { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: json(body) })
   .then(async r => { const v = await r.json(); if (!r.ok) throw new Error(v.error ?? r.status); return v })

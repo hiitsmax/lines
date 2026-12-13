@@ -1,9 +1,10 @@
 // The demo life: a fictional person, invented for this repo. w: 1 routine, 2 notable, 3 milestone.
 // `npm run demo` reads it straight in the browser; the server can also seed it (LINES_MODE=demo ... seed-demo).
+import type { LineDef, Note, Period, TodoList } from './types.ts'
 export const TODAY = '2026-12-13'
 export const HORIZON = '9999-12-31'
 
-export const LINES = [
+export const LINES: LineDef[] = [
   { id: 'vita', name: 'Life', code: 'V', emoji: '🌱', color: '#F1EEE6' },
 
   { id: 'studio', parent: 'vita', name: 'Study', code: 'S', emoji: '📚', color: '#F2B705', to: '2023-07-14' },
@@ -32,7 +33,7 @@ export const LINES = [
   { id: 'c-lines', parent: 'cantieri', name: 'Lines', code: 'C2', emoji: '〰️' },
 ]
 
-export const EVENTS = [
+export const EVENTS = ([
   // Study
   ['2020-09-21', 'First day of design school', ['s-school'], 3],
   ['2020-10-05', 'Typography I', ['s-school'], 1],
@@ -169,10 +170,10 @@ export const EVENTS = [
   ['2027-06-19', 'Wedding', ['p-maya', 'p-family', 'p-friends'], 3, true],
   [HORIZON, 'Learn to sail', ['altrove'], 2, true],
   [HORIZON, 'Lines on a phone', ['c-lines'], 2, true],
-].map(([date, title, lines, w, mind = false], id) => ({ id, date, title, lines, w, mind }))
+] as [string, string, string[], number, boolean?][]).map(([date, title, lines, w, mind = false], id) => ({ id, date, title, lines, w, mind }))
 
 // Your own marks, as the app saves them: periods on a path, bullet lists, notes.
-export const PERIODS = [
+export const PERIODS: Period[] = [
   { id: 1, line: 's-master', name: 'Thesis', from: '2022-10-03', to: '2023-07-14' },
   { id: 2, line: 'l-north', name: 'Museum project', from: '2024-11-25', to: '2025-06-30' },
   { id: 3, line: 'l-field', name: 'Beta', from: '2025-12-01', to: '2026-06-22' },
@@ -181,7 +182,7 @@ export const PERIODS = [
   { id: 6, line: 'p-maya', name: 'Long distance', from: '2022-09-01', to: '2023-03-31' },
 ]
 
-export const TODOS = [
+export const TODOS: TodoList[] = [
   { id: 1, name: 'This week', items: [
     { id: 11, title: 'Christmas presents', date: '2026-12-20', done: false },
     { id: 12, title: 'Call grandma', date: null, done: true },
@@ -194,8 +195,8 @@ export const TODOS = [
   ] },
 ]
 
-const ref = (r, color, label) => `<span class="ref" contenteditable="false" data-ref="${r}" style="--l: ${color}">${label}</span>&nbsp;`
-export const NOTES = [
+const ref = (r: string, color: string, label: string) => `<span class="ref" contenteditable="false" data-ref="${r}" style="--l: ${color}">${label}</span>&nbsp;`
+export const NOTES: Note[] = [
   { id: 1, title: 'Why lines', pin: true, color: '#0063b1', at: 1765600000000,
     html: 'Time only goes one way. But I walk many paths in that one direction. #lines' },
   { id: 2, title: 'Wedding', color: '#c30052', at: 1765500000000,

@@ -140,7 +140,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* Panorama: the line, bullets and notes sit side by side. Content moves a full screen per page, the big
    titles behind it move less, so they read as one long backdrop (parallax). */
-/* --pan is set only on the few things that move (MOVERS in App.jsx) and is not inherited: a swipe frame
+/* --pan is set only on the few things that move (MOVERS in pages/pan.tsx) and is not inherited: a swipe frame
    restyles those, not the whole document. */
 @property --pan { syntax: '<number>'; inherits: false; initial-value: 0; }
 html { overscroll-behavior-x: none; }

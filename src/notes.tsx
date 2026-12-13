@@ -1,39 +1,41 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { read, write } from './storage.js'
+import { read, write } from './storage.ts'
+import type { Note } from './types.ts'
 
 // ---- Notes: Keep's model on Metro tiles. A note is a title and a bit of rich text (lists, checklists, headings,
 // bold), #tags written in the text, and @references to events, periods and paths kept as chips in the text.
 
 const uid = () => Date.now() + Math.random()
-const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-export const textOf = html => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
-export const tagsOf = html => [...new Set((textOf(html).match(/(?:^|\s)#[\p{L}\d_-]+/gu) ?? []).map(t => t.trim().slice(1).toLowerCase()))]
-const refsIn = html => [...html.matchAll(/data-ref="([^"]+)"/g)].map(m => m[1])
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
+export const tagsOf = (html: string) => [...new Set((textOf(html).match(/(?:^|\s)#[\p{L}\d_-]+/gu) ?? []).map(t => t.trim().slice(1).toLowerCase()))]
+const refsIn = (html: string) => [...html.matchAll(/data-ref="([^"]+)"/g)].map(m => m[1])
 // Tags show as tags where the note is read; the stored text stays plain.
-const deco = html => html.replace(/(^|>)([^<]+)/g, (m, a, t) => a + t.replace(/(^|\s|&nbsp;)#([\p{L}\d_-]+)/gu, '$1<span class="tag" data-tag="$2">#$2</span>'))
-const when = at => {
+const deco = (html: string) => html.replace(/(^|>)([^<]+)/g, (m, a, t) => a + t.replace(/(^|\s|&nbsp;)#([\p{L}\d_-]+)/gu, '$1<span class="tag" data-tag="$2">#$2</span>'))
+const when = (at: number) => {
   const d = new Date(at), today = new Date().toDateString() === d.toDateString()
   return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
 // Metro's flat colours; none is the dark tile.
 const COLORS = ['', '#a4262c', '#ca5010', '#8e8cd8', '#038387', '#0063b1', '#5c2e91', '#c30052', '#498205', '#7e735f']
 // Layout changes (a note pinned, archived, deleted, filtered) glide; without View Transitions they just happen.
-const vt = f => (document.startViewTransition ? document.startViewTransition(() => flushSync(f)) : f())
+const vt = (f: () => void) => (document.startViewTransition ? document.startViewTransition(() => flushSync(f)) : f())
 
 export function useNotes() {
-  const [notes, setNotes] = useState(() => {
+  const [notes, setNotes] = useState<Note[]>(() => {
     try {
-      return read('notes', []).map(n => (n.html != null ? n
+      // Notes saved before rich text had a plain body.
+      return read<(Note & { body?: string })[]>('notes', []).map(n => (n.html != null ? n
         : { id: n.id, title: n.title ?? '', html: esc(n.body ?? '').replace(/\n/g, '<br>'), at: Date.now() }))
     } catch { return [] }
   })
-  const [toast, setToast] = useState(null)
-  const snap = useRef(null), timer = useRef(0)
+  const [toast, setToast] = useState<{ text: string; k: number } | null>(null)
+  const snap = useRef<Note[] | null>(null), timer = useRef(0)
   useEffect(() => write('notes', notes), [notes])
-  const map = (id, f) => setNotes(ns => ns.map(n => (n.id === id ? f(n) : n)))
+  const map = (id: number, f: (n: Note) => Note) => setNotes(ns => ns.map(n => (n.id === id ? f(n) : n)))
   // Archive and delete say so, with a way back, for five seconds.
-  const tell = text => {
+  const tell = (text: string) => {
     snap.current = notes
     setToast({ text, k: uid() })
     clearTimeout(timer.current)
@@ -41,15 +43,15 @@ export function useNotes() {
   }
   return {
     notes, toast,
-    edit: (id, v) => map(id, n => ({ ...n, ...v, at: Date.now() })),
-    add: (v = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
-    copy: n => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now() }, ...ns])),
-    pin: id => vt(() => map(id, n => ({ ...n, pin: !n.pin }))),
-    archive: (id, a) => { tell(a ? 'Note archived' : 'Note unarchived'); vt(() => map(id, n => ({ ...n, arch: a, pin: false }))) },
-    drop: id => { tell('Note deleted'); vt(() => setNotes(ns => ns.filter(n => n.id !== id))) },
-    undo: () => { const s = snap.current; setToast(null); vt(() => setNotes(s)) },
+    edit: (id: number, v: Partial<Note>) => map(id, n => ({ ...n, ...v, at: Date.now() })),
+    add: (v: Partial<Note> = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
+    copy: (n: Note) => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now() }, ...ns])),
+    pin: (id: number) => vt(() => map(id, n => ({ ...n, pin: !n.pin }))),
+    archive: (id: number, a: boolean) => { tell(a ? 'Note archived' : 'Note unarchived'); vt(() => map(id, n => ({ ...n, arch: a, pin: false }))) },
+    drop: (id: number) => { tell('Note deleted'); vt(() => setNotes(ns => ns.filter(n => n.id !== id))) },
+    undo: () => { const s = snap.current; setToast(null); vt(() => setNotes(s!)) },
     // A note left empty (a link alone is empty) is not kept.
-    tidy: id => setNotes(ns => ns.filter(n => n.id !== id || n.title.trim() || textOf(n.html.replace(/<span class="ref"[^>]*>[^<]*<\/span>/g, '')).trim())),
+    tidy: (id: number) => setNotes(ns => ns.filter(n => n.id !== id || n.title.trim() || textOf(n.html.replace(/<span class="ref"[^>]*>[^<]*<\/span>/g, '')).trim())),
   }
 }
 
@@ -63,42 +65,47 @@ const I = {
   list: 'M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01',
   check: 'M4 5h6v6H4zM4 14h6v6H4zM5.5 8l1.2 1.2L9 6.5M13 8h7M13 17h7',
 }
-const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
 
 // Type "- " or "* " for a list, "[] " for a checklist, "1. " for a numbered one, at the start of a line.
-const SHORT = { '-': 'ul', '*': 'ul', '[]': 'check', '1.': 'ol' }
-const blockOf = n => (n.nodeType === 1 ? n : n.parentElement)
+const SHORT: Record<string, string> = { '-': 'ul', '*': 'ul', '[]': 'check', '1.': 'ol' }
+const blockOf = (n: Node) => (n.nodeType === 1 ? n as Element : n.parentElement!)
 
-function Editor({ html, set, refs, edRef, autoFocus }) {
-  const el = useRef(null)
-  const [q, setQ] = useState(null)
+// What a note can point at: a path, a period or an event (App builds the list).
+export interface Ref { ref: string; name: string; emoji?: string; color?: string; kind?: string; date?: string }
+export type NotesApi = ReturnType<typeof useNotes>
+
+function Editor({ html, set, refs, edRef, autoFocus }: { html: string; set: (html: string) => void; refs: Ref[]; edRef?: RefObject<HTMLDivElement | null>; autoFocus?: boolean }) {
+  const el = useRef<HTMLDivElement>(null!)
+  const [q, setQ] = useState<{ text: string; x: number; y: number; k: number } | null>(null)
   useLayoutEffect(() => { if (el.current.innerHTML !== html) el.current.innerHTML = html }, [html])
   useEffect(() => {
     if (edRef) edRef.current = el.current
     if (!autoFocus) return
     el.current.focus()
-    getSelection().selectAllChildren(el.current)
-    getSelection().collapseToEnd()
+    getSelection()!.selectAllChildren(el.current)
+    getSelection()!.collapseToEnd()
   }, [])
   const save = () => set(el.current.innerHTML)
   const found = q ? refs.filter(r => r.name.toLowerCase().includes(q.text.toLowerCase())).slice(0, 7) : []
 
   const onInput = () => {
-    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0), n = r?.startContainer
+    const s = getSelection()!, r = s.rangeCount && s.getRangeAt(0), n = r ? r.startContainer : undefined
     // A checked item split by Enter makes a new item that starts unchecked.
     for (const li of el.current.querySelectorAll('li.done')) if (!li.textContent.trim()) li.classList.remove('done')
-    if (n?.nodeType === 3) {
-      const before = n.data.slice(0, r.startOffset).replace(/ /g, ' ')
+    if (n?.nodeType === 3 && r) {
+      const t = n as Text
+      const before = t.data.slice(0, r.startOffset).replace(/ /g, ' ')
       const k = before.endsWith(' ') && SHORT[before.slice(0, -1)]
       // The line becomes the list first (an empty line would merge with the one above), then loses the shortcut.
-      if (k && !n.previousSibling && !n.parentElement.closest('li')) {
+      if (k && !n.previousSibling && !n.parentElement!.closest('li')) {
         document.execCommand(k === 'ol' ? 'insertOrderedList' : 'insertUnorderedList')
-        const li = blockOf(getSelection().anchorNode).closest('li')
+        const li = blockOf(getSelection()!.anchorNode!).closest('li')
         if (li) {
-          if (k === 'check') li.parentElement.classList.add('check')
-          if (li.firstChild?.nodeType === 3) li.firstChild.data = li.firstChild.data.replace(/^(\[\]|[-*]|1\.)[\s\u00a0]/, '')
+          if (k === 'check') li.parentElement!.classList.add('check')
+          if (li.firstChild?.nodeType === 3) (li.firstChild as Text).data = (li.firstChild as Text).data.replace(/^(\[\]|[-*]|1\.)[\s\u00a0]/, '')
           if (!li.textContent) li.innerHTML = '<br>'
-          getSelection().collapse(li.firstChild?.nodeType === 3 ? li.firstChild : li, 0)
+          getSelection()!.collapse(li.firstChild?.nodeType === 3 ? li.firstChild : li, 0)
         }
       }
       const m = before.match(/(?:^|\s)@([^@\n]{0,24})$/)
@@ -110,8 +117,8 @@ function Editor({ html, set, refs, edRef, autoFocus }) {
     } else setQ(null)
     save()
   }
-  const pick = it => {
-    const s = getSelection(), r = s.getRangeAt(0), n = r.startContainer
+  const pick = (it: Ref) => {
+    const s = getSelection()!, r = s.getRangeAt(0), n = r.startContainer as Text
     r.setStart(n, n.data.lastIndexOf('@', r.startOffset))
     r.deleteContents()
     const chip = document.createElement('span')
@@ -128,7 +135,7 @@ function Editor({ html, set, refs, edRef, autoFocus }) {
     setQ(null)
     save()
   }
-  const onKeyDown = e => {
+  const onKeyDown = (e: React.KeyboardEvent) => {
     if (!q || !found.length) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -137,8 +144,8 @@ function Editor({ html, set, refs, edRef, autoFocus }) {
     if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(found[q.k] ?? found[0]) }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setQ(null) }
   }
-  const onClick = e => {
-    const li = e.target.closest('ul.check > li')
+  const onClick = (e: React.MouseEvent) => {
+    const li = (e.target as Element).closest('ul.check > li')
     if (li && e.clientX - li.getBoundingClientRect().left < 2) { li.classList.toggle('done'); save() }
   }
 
@@ -151,7 +158,7 @@ function Editor({ html, set, refs, edRef, autoFocus }) {
       {q && found.length > 0 && (
         <ul className="mention" style={{ left: q.x, top: q.y }} role="listbox">
           {found.map((it, k) => (
-            <li key={it.ref} role="option" aria-selected={k === q.k} style={{ '--l': it.color, '--i': k }}
+            <li key={it.ref} role="option" aria-selected={k === q!.k} style={{ '--l': it.color, '--i': k }}
               onMouseDown={e => { e.preventDefault(); pick(it) }}>
               <i>{it.emoji}</i><span>{it.name}</span><small>{it.kind}{it.date ? ' · ' + it.date : ''}</small>
             </li>
@@ -163,16 +170,16 @@ function Editor({ html, set, refs, edRef, autoFocus }) {
 }
 
 // Heading, subheading, plain; bold, italic, underline; list, checklist. The note's own text keeps the focus.
-function Tools({ ed }) {
-  const run = (cmd, v) => {
-    ed.current.focus()
+function Tools({ ed }: { ed: RefObject<HTMLDivElement | null> }) {
+  const run = (cmd: string, v?: string) => {
+    ed.current!.focus()
     if (cmd === 'check') {
       document.execCommand('insertUnorderedList')
-      blockOf(getSelection().anchorNode).closest('ul')?.classList.toggle('check', true)
+      blockOf(getSelection()!.anchorNode!).closest('ul')?.classList.toggle('check', true)
     } else document.execCommand(cmd, false, v)
-    ed.current.dispatchEvent(new Event('input', { bubbles: true }))
+    ed.current!.dispatchEvent(new Event('input', { bubbles: true }))
   }
-  const T = ({ cmd, v, label, children }) => (
+  const T = ({ cmd, v, label, children }: { cmd: string; v?: string; label: string; children: ReactNode }) => (
     <button type="button" title={label} aria-label={label} onMouseDown={e => e.preventDefault()} onClick={() => run(cmd, v)}>{children}</button>
   )
   return (
@@ -189,7 +196,7 @@ function Tools({ ed }) {
   )
 }
 
-function Actions({ n, api, after = () => {} }) {
+function Actions({ n, api, after = () => {} }: { n: Note; api: NotesApi; after?: () => void }) {
   const [paint, setPaint] = useState(false)
   if (paint) {
     return (
@@ -201,7 +208,7 @@ function Actions({ n, api, after = () => {} }) {
       </span>
     )
   }
-  const A = ({ d, label, on }) => (
+  const A = ({ d, label, on }: { d: string; label: string; on: () => void }) => (
     <button title={label} aria-label={label} onClick={e => { e.stopPropagation(); on() }}><Icon d={d} /></button>
   )
   return (
@@ -216,19 +223,20 @@ function Actions({ n, api, after = () => {} }) {
 
 // A tile: the note as you read it. Checkboxes, tags and chips answer right on the tile; the rest opens it.
 // Pressed, it tilts toward the finger, like a Metro tile.
-function Tile({ n, api, open, onRef, onTag, named }) {
-  const press = e => {
+function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; open: (id: number) => void; onRef: (r: string) => void; onTag?: (t: string) => void; named?: boolean }) {
+  const press = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     e.currentTarget.style.setProperty('--tx', `${((e.clientY - r.top) / r.height - 0.5) * -10}deg`)
     e.currentTarget.style.setProperty('--ty', `${((e.clientX - r.left) / r.width - 0.5) * 10}deg`)
     e.currentTarget.classList.add('press')
   }
-  const lift = e => e.currentTarget.classList.remove('press')
-  const click = e => {
-    if (e.target.closest('button')) return
-    const ref = e.target.closest('.ref'), tag = e.target.closest('.tag'), li = e.target.closest('ul.check > li')
-    if (ref) return onRef(ref.dataset.ref)
-    if (tag && onTag) return onTag(tag.dataset.tag.toLowerCase())
+  const lift = (e: React.PointerEvent<HTMLElement>) => e.currentTarget.classList.remove('press')
+  const click = (e: React.MouseEvent<HTMLElement>) => {
+    const at = e.target as Element
+    if (at.closest('button')) return
+    const ref = at.closest<HTMLElement>('.ref'), tag = at.closest<HTMLElement>('.tag'), li = at.closest('ul.check > li')
+    if (ref) return onRef(ref.dataset.ref!)
+    if (tag && onTag) return onTag(tag.dataset.tag!.toLowerCase())
     if (li && e.clientX - li.getBoundingClientRect().left < 2) {
       const i = [...e.currentTarget.querySelectorAll('ul.check > li')].indexOf(li)
       const t = document.createElement('template')
@@ -255,9 +263,9 @@ function Tile({ n, api, open, onRef, onTag, named }) {
 }
 
 // The note open, over everything: title, text, tools, the same actions as its tile.
-function Sheet({ n, api, refs, onRef, close }) {
-  const d = useRef(null), ed = useRef(null)
-  useLayoutEffect(() => { d.current.showModal() }, [])
+function Sheet({ n, api, refs, onRef, close }: { n: Note; api: NotesApi; refs: Ref[]; onRef: (r: string) => void; close: () => void }) {
+  const d = useRef<HTMLDialogElement>(null), ed = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { d.current!.showModal() }, [])
   const shut = () => d.current?.open && d.current.close()
   return (
     <dialog ref={d} className="sheet-note" style={{ '--c': n.color || undefined }}
@@ -266,7 +274,7 @@ function Sheet({ n, api, refs, onRef, close }) {
         <input className="nt" value={n.title} placeholder="Title" aria-label="Title" onChange={e => api.edit(n.id, { title: e.target.value })} />
         <Editor html={n.html} set={html => api.edit(n.id, { html })} refs={refs} edRef={ed} autoFocus={!n.html || n.html.startsWith('<span class="ref"')} />
         <p className="refs">{refsIn(n.html).map(r => refs.find(x => x.ref === r)).filter(Boolean).map(r => (
-          <button key={r.ref} className="ref" style={{ '--l': r.color }} onClick={() => { shut(); onRef(r.ref) }}>{r.emoji} {r.name} →</button>
+          <button key={r!.ref} className="ref" style={{ '--l': r!.color }} onClick={() => { shut(); onRef(r!.ref) }}>{r!.emoji} {r!.name} →</button>
         ))}</p>
       </div>
       <footer>
@@ -281,19 +289,19 @@ function Sheet({ n, api, refs, onRef, close }) {
 
 // The page: the notes, and at the right a link to the archive. Opening the archive slides the whole board left,
 // the link riding to the left edge with a way back beside it. Taking a note is a sleeve, like the line's.
-export function NoteBoard({ api, refs, onRef, at, open }) {
+export function NoteBoard({ api, refs, onRef, at, open }: { api: NotesApi; refs: Ref[]; onRef: (r: string) => void; at: number; open: boolean }) {
   const [arch, setArch] = useState(false)
-  const [tag, setTag] = useState(null)
-  const [openId, setOpenId] = useState(null)
+  const [tag, setTag] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
   const sheet = api.notes.find(n => n.id === openId)
-  const turn = a => { setArch(a); setTag(null) }
+  const turn = (a: boolean) => { setArch(a); setTag(null) }
 
-  const panel = mine => {
+  const panel = (mine: boolean) => {
     const live = api.notes.filter(n => !!n.arch === mine)
-    const counts = {}
+    const counts: Record<string, number> = {}
     for (const n of live) for (const t of tagsOf(n.html)) counts[t] = (counts[t] ?? 0) + 1
     const shown = live.filter(n => !tag || tagsOf(n.html).includes(tag))
-    const groups = mine ? [['', shown]] : [['Pinned', shown.filter(n => n.pin)], ['Others', shown.filter(n => !n.pin)]]
+    const groups: [string, Note[]][] = mine ? [['', shown]] : [['Pinned', shown.filter(n => n.pin)], ['Others', shown.filter(n => !n.pin)]]
     const both = groups.filter(g => g[1].length).length > 1
     return (
       <div className="panel" inert={mine !== arch}>
@@ -339,10 +347,10 @@ export function NoteBoard({ api, refs, onRef, at, open }) {
 }
 
 // In an event: a link to its notes, which open over the line; a new note there starts linked to it.
-export function Attached({ it, api, refs, onRef }) {
+export function Attached({ it, api, refs, onRef }: { it: Ref; api: NotesApi; refs: Ref[]; onRef: (r: string) => void }) {
   const [list, setList] = useState(false)
-  const [openId, setOpenId] = useState(null)
-  const d = useRef(null)
+  const [openId, setOpenId] = useState<number | null>(null)
+  const d = useRef<HTMLDialogElement>(null!)
   useLayoutEffect(() => { if (list) d.current.showModal() }, [list])
   const ns = api.notes.filter(n => refsIn(n.html).includes(it.ref))
   const sheet = api.notes.find(n => n.id === openId)
@@ -369,8 +377,8 @@ export function Attached({ it, api, refs, onRef }) {
 }
 
 // The note's last word: what just happened, and a way back. A popover, so it sits above any open note.
-export function Toast({ api }) {
-  const el = useRef(null)
+export function Toast({ api }: { api: NotesApi }) {
+  const el = useRef<HTMLDivElement>(null!)
   useEffect(() => { if (api.toast) { el.current.hidePopover?.(); el.current.showPopover?.() } }, [api.toast?.k])
   if (!api.toast) return null
   return (
