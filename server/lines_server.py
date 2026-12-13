@@ -12,7 +12,7 @@ LINES_MODE=demo runs the launch demo instead: data/demo.db, ports 8781/8782, app
 Run with the dots-bridge venv (no other dependencies):
   ../bridge/dots-bridge/.venv/bin/python server/lines_server.py                serve
   ... lines_server.py identity NAME [--type agent] --key-file F [--bearer]   create or rotate, key to F (600)
-  ... lines_server.py seed-demo [import.json]                                  build data/demo.db from data.js
+  ... lines_server.py seed-demo [import.json]                                  build data/demo.db from data.ts
 """
 
 import asyncio
@@ -41,7 +41,7 @@ CONF = Path(os.environ.get("LINES_CONF", "~/.config/lines")).expanduser()
 DB = DATA / ("demo.db" if DEMO else "path.db")
 API_PORT, MCP_PORT, APP_PORT = (8781, 8782, 5180) if DEMO else (8771, 8772, 5173)
 USER_KEY = CONF / ("demo-user.key" if DEMO else "user.key")
-DEMO_TODAY = "2026-12-13"  # the demo's frozen "today" (src/data.js)
+DEMO_TODAY = "2026-12-13"  # the demo's frozen "today" (src/data.ts)
 HORIZON = "9999-12-31"  # "sooner or later": an event in mind with no date
 CHANNEL = "lines"
 log = logging.getLogger("path")
@@ -751,7 +751,7 @@ async def remove_bullet(list_id: float, id: float) -> dict:
     return ok(aid)
 
 
-PREFS = {"kinds": {"3": 1, "2": 2, "1": 3}, "over": {}}  # the app's own defaults (App.jsx)
+PREFS = {"kinds": {"3": 1, "2": 2, "1": 3}, "over": {}}  # the app's own defaults (App.tsx)
 
 
 def prefs_of(p):
@@ -1117,7 +1117,7 @@ def add_identity(argv):
 
 
 def seed_demo(argv):
-    """data/demo.db from src/data.js (the only reader of data.js) plus, if given, a localStorage import
+    """data/demo.db from src/data.ts (the only reader of data.ts) plus, if given, a localStorage import
     (data/imports/*.json) so the demo looks as it did in the browser."""
     if not DEMO:
         sys.exit("run with LINES_MODE=demo")
@@ -1138,7 +1138,7 @@ def seed_demo(argv):
     for k in ("periods", "prefs", "todos", "notes", "font"):
         if old.get(k) is not None:
             docs[k] = old[k]
-        elif d.get(k) is not None:  # the demo's own periods, bullets and notes (src/data.js)
+        elif d.get(k) is not None:  # the demo's own periods, bullets and notes (src/data.ts)
             docs[k] = d[k]
     for k, v in docs.items():
         store.mutate(k, lambda _, v=v: v, None, "seed")

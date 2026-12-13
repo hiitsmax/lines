@@ -20,5 +20,5 @@ and what they keep in mind ahead.
 
 ## Data
 
-`src/data.js` is a fictional demo life. The local server (`server/`) keeps the real data in SQLite and
+`src/data.ts` is a fictional demo life. The local server (`server/`) keeps the real data in SQLite and
 exposes every UI action over MCP, so an agent can read and write the timeline.

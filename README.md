@@ -13,6 +13,8 @@ near the top. You see the road you walked on each line, and what you keep in min
 
 ## Try it
 
+Needs Node 23.6 or newer.
+
 ```bash
 npm ci
 npm run demo

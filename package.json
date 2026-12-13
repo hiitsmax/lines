@@ -30,5 +30,8 @@
     "vite": "^7.0.0"
   },
   "version": "0.1.0",
-  "license": "MIT"
+  "license": "MIT",
+  "engines": {
+    "node": ">=23.6"
+  }
 }
