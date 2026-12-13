@@ -1,0 +1,84 @@
+# Lines
+
+**Time moves in one direction. We walk many paths in that same direction.**
+
+Lines is a personal life timeline drawn like a metro map. Every part of your life is a coloured line:
+work, study, people, wellbeing, travel, side projects. They run side by side, newest at the top, Today
+near the top. You see the road you walked on each line, and what you keep in mind ahead.
+
+> [!WARNING]
+> **Vibe-coded on a Sunday afternoon.** This whole repo was built in one day with AI agents
+> (Claude Code, with GPT in Codex and ChatGPT as a second opinion). Nobody has reviewed the code yet.
+> Take the code quality with a grain of salt and look at the idea: issues and ideas are welcome.
+
+## Try it
+
+```bash
+npm ci
+npm run demo
+```
+
+Then open http://localhost:5180. The demo is the life of a fictional person (`src/data.js`). It runs in
+the browser only, keeps your changes in memory, and needs no server. Desktop only, with a trackpad.
+
+## What you can do
+
+- **Pinch to zoom** between four levels of detail, like Photos on the iPhone:
+  **Big things** (what defines a path), **Main things** (what you care about),
+  **All things** (what helps the main things), **Trivial things** (what just has to get done).
+- **Pinch over a line** to enter that path and see its sub-paths. Pinch out to go back home.
+- **Interchanges**: one event on several paths links those lines (a trip with your partner is on
+  Travel and on People).
+- **Periods**: drag along a line (or use **+ Period**) to mark a stretch of time, like a thesis or a
+  season of a project.
+- **Swipe sideways** to the other pages: **bullets** (lists and goals with an optional deadline) and
+  **notes** (tags, colours, links to events and paths). On the left: the **manifesto** and **settings**.
+- **Settings**: rename paths, pick emoji and colours, decide which level each kind of event lives on,
+  and which level opens at which hour of the week.
+
+## Full setup: your own data
+
+The app can keep your real timeline in a local SQLite store, with every change saved with who made it.
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate   # Python 3.11+
+pip install -r server/requirements.txt
+npm run server        # API on 127.0.0.1:8771, MCP on 127.0.0.1:8772
+npm run dev           # the app on http://localhost:5173, starts empty
+```
+
+The server writes your owner key to `~/.config/lines/user.key`; the Vite proxy adds it to every request,
+so the key never reaches the page.
+
+### Optional: let an agent read and write your timeline
+
+Everything you can do in the UI, an agent can do over MCP (`http://127.0.0.1:8772/mcp`): paths, events,
+periods, notes, bullets, settings. Each agent gets its own identity and key:
+
+```bash
+python server/lines_server.py identity "Claude Code" --type agent --key-file ~/.config/lines/claude.key --bearer
+```
+
+`server/GUIDE.md` is what the agent reads: how Lines represents a life, and the usual mistakes.
+Changes are also sent out as MCP events through [dots-bridge](https://github.com/uezo/dots-bridge), so an
+agent can follow your timeline as it changes. In **Settings › Identities** you see every key and the full
+history of who changed what.
+
+## Code map
+
+| Where | What |
+| --- | --- |
+| `src/App.jsx` | Most of the UI: timeline, zoom, periods, pages, settings, manifesto. Yes, it is long. |
+| `src/model.js` | Start here: how events become rows, lines and levels. |
+| `src/notes.jsx` | The notes page. |
+| `src/paging.js` | Sideways swipe between pages. |
+| `src/storage.js` | Sync with the server, sending only what changed (or the in-memory demo). |
+| `src/data.js` | The fictional demo life. |
+| `server/lines_server.py` | Local API for the app and MCP server for agents. |
+| `server/store.py` | SQLite store: documents, audit, identities and keys. |
+| `docs/` | Product and design notes. |
+| `scripts/check.mjs` | A few asserts on the model: `npm test`. |
+
+## License
+
+MIT. Fonts come from Fontsource under their own licenses (SIL Open Font License).

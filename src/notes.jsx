@@ -1,0 +1,381 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { read, write } from './storage.js'
+
+// ---- Notes: Keep's model on Metro tiles. A note is a title and a bit of rich text (lists, checklists, headings,
+// bold), #tags written in the text, and @references to events, periods and paths kept as chips in the text.
+
+const uid = () => Date.now() + Math.random()
+const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+export const textOf = html => html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ')
+export const tagsOf = html => [...new Set((textOf(html).match(/(?:^|\s)#[\p{L}\d_-]+/gu) ?? []).map(t => t.trim().slice(1).toLowerCase()))]
+const refsIn = html => [...html.matchAll(/data-ref="([^"]+)"/g)].map(m => m[1])
+// Tags show as tags where the note is read; the stored text stays plain.
+const deco = html => html.replace(/(^|>)([^<]+)/g, (m, a, t) => a + t.replace(/(^|\s|&nbsp;)#([\p{L}\d_-]+)/gu, '$1<span class="tag" data-tag="$2">#$2</span>'))
+const when = at => {
+  const d = new Date(at), today = new Date().toDateString() === d.toDateString()
+  return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+// Metro's flat colours; none is the dark tile.
+const COLORS = ['', '#a4262c', '#ca5010', '#8e8cd8', '#038387', '#0063b1', '#5c2e91', '#c30052', '#498205', '#7e735f']
+// Layout changes (a note pinned, archived, deleted, filtered) glide; without View Transitions they just happen.
+const vt = f => (document.startViewTransition ? document.startViewTransition(() => flushSync(f)) : f())
+
+export function useNotes() {
+  const [notes, setNotes] = useState(() => {
+    try {
+      return read('notes', []).map(n => (n.html != null ? n
+        : { id: n.id, title: n.title ?? '', html: esc(n.body ?? '').replace(/\n/g, '<br>'), at: Date.now() }))
+    } catch { return [] }
+  })
+  const [toast, setToast] = useState(null)
+  const snap = useRef(null), timer = useRef(0)
+  useEffect(() => write('notes', notes), [notes])
+  const map = (id, f) => setNotes(ns => ns.map(n => (n.id === id ? f(n) : n)))
+  // Archive and delete say so, with a way back, for five seconds.
+  const tell = text => {
+    snap.current = notes
+    setToast({ text, k: uid() })
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setToast(null), 5000)
+  }
+  return {
+    notes, toast,
+    edit: (id, v) => map(id, n => ({ ...n, ...v, at: Date.now() })),
+    add: (v = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
+    copy: n => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now() }, ...ns])),
+    pin: id => vt(() => map(id, n => ({ ...n, pin: !n.pin }))),
+    archive: (id, a) => { tell(a ? 'Note archived' : 'Note unarchived'); vt(() => map(id, n => ({ ...n, arch: a, pin: false }))) },
+    drop: id => { tell('Note deleted'); vt(() => setNotes(ns => ns.filter(n => n.id !== id))) },
+    undo: () => { const s = snap.current; setToast(null); vt(() => setNotes(s)) },
+    // A note left empty (a link alone is empty) is not kept.
+    tidy: id => setNotes(ns => ns.filter(n => n.id !== id || n.title.trim() || textOf(n.html.replace(/<span class="ref"[^>]*>[^<]*<\/span>/g, '')).trim())),
+  }
+}
+
+const I = {
+  pin: 'M9 4h6l-1 5 3 3v2h-4v6l-1 1-1-1v-6H7v-2l3-3z',
+  color: 'M12 4a8 8 0 1 0 0 16c1 0 1.5-.8 1.2-1.6-.4-1 .2-2.4 1.6-2.4H17a3 3 0 0 0 3-3c0-5-3.6-9-8-9zM7.5 12h.01M10 8h.01M14.5 8h.01',
+  archive: 'M4 5h16v4H4zM5.5 9v10h13V9M10 13h4',
+  unarchive: 'M4 5h16v4H4zM5.5 9v10h13V9M12 17v-5M9.5 14.5 12 12l2.5 2.5',
+  trash: 'M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13',
+  copy: 'M8 8h11v11H8zM5 16V5h11',
+  list: 'M9 7h11M9 12h11M9 17h11M4.5 7h.01M4.5 12h.01M4.5 17h.01',
+  check: 'M4 5h6v6H4zM4 14h6v6H4zM5.5 8l1.2 1.2L9 6.5M13 8h7M13 17h7',
+}
+const Icon = ({ d }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={d} /></svg>
+
+// Type "- " or "* " for a list, "[] " for a checklist, "1. " for a numbered one, at the start of a line.
+const SHORT = { '-': 'ul', '*': 'ul', '[]': 'check', '1.': 'ol' }
+const blockOf = n => (n.nodeType === 1 ? n : n.parentElement)
+
+function Editor({ html, set, refs, edRef, autoFocus }) {
+  const el = useRef(null)
+  const [q, setQ] = useState(null)
+  useLayoutEffect(() => { if (el.current.innerHTML !== html) el.current.innerHTML = html }, [html])
+  useEffect(() => {
+    if (edRef) edRef.current = el.current
+    if (!autoFocus) return
+    el.current.focus()
+    getSelection().selectAllChildren(el.current)
+    getSelection().collapseToEnd()
+  }, [])
+  const save = () => set(el.current.innerHTML)
+  const found = q ? refs.filter(r => r.name.toLowerCase().includes(q.text.toLowerCase())).slice(0, 7) : []
+
+  const onInput = () => {
+    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0), n = r?.startContainer
+    // A checked item split by Enter makes a new item that starts unchecked.
+    for (const li of el.current.querySelectorAll('li.done')) if (!li.textContent.trim()) li.classList.remove('done')
+    if (n?.nodeType === 3) {
+      const before = n.data.slice(0, r.startOffset).replace(/ /g, ' ')
+      const k = before.endsWith(' ') && SHORT[before.slice(0, -1)]
+      // The line becomes the list first (an empty line would merge with the one above), then loses the shortcut.
+      if (k && !n.previousSibling && !n.parentElement.closest('li')) {
+        document.execCommand(k === 'ol' ? 'insertOrderedList' : 'insertUnorderedList')
+        const li = blockOf(getSelection().anchorNode).closest('li')
+        if (li) {
+          if (k === 'check') li.parentElement.classList.add('check')
+          if (li.firstChild?.nodeType === 3) li.firstChild.data = li.firstChild.data.replace(/^(\[\]|[-*]|1\.)[\s\u00a0]/, '')
+          if (!li.textContent) li.innerHTML = '<br>'
+          getSelection().collapse(li.firstChild?.nodeType === 3 ? li.firstChild : li, 0)
+        }
+      }
+      const m = before.match(/(?:^|\s)@([^@\n]{0,24})$/)
+      if (m) {
+        // Fixed to the screen, so the note's own scroll never clips it.
+        const b = r.getBoundingClientRect()
+        setQ(o => ({ text: m[1], x: Math.min(b.left, innerWidth - 360), y: b.bottom + 6, k: o?.text === m[1] ? o.k : 0 }))
+      } else setQ(null)
+    } else setQ(null)
+    save()
+  }
+  const pick = it => {
+    const s = getSelection(), r = s.getRangeAt(0), n = r.startContainer
+    r.setStart(n, n.data.lastIndexOf('@', r.startOffset))
+    r.deleteContents()
+    const chip = document.createElement('span')
+    Object.assign(chip, { className: 'ref', contentEditable: 'false', textContent: `${it.emoji ?? ''} ${it.name}`.trim() })
+    chip.dataset.ref = it.ref
+    chip.style.setProperty('--l', it.color ?? '#9aa0a6')
+    const after = document.createTextNode(' ')
+    r.insertNode(after)
+    r.insertNode(chip)
+    r.setStartAfter(after)
+    r.collapse(true)
+    s.removeAllRanges()
+    s.addRange(r)
+    setQ(null)
+    save()
+  }
+  const onKeyDown = e => {
+    if (!q || !found.length) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setQ({ ...q, k: (q.k + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length })
+    }
+    if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(found[q.k] ?? found[0]) }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setQ(null) }
+  }
+  const onClick = e => {
+    const li = e.target.closest('ul.check > li')
+    if (li && e.clientX - li.getBoundingClientRect().left < 2) { li.classList.toggle('done'); save() }
+  }
+
+  return (
+    <div className="ed-wrap">
+      <div ref={el} className="rt ed" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
+        aria-label="Note" data-ph="Take a note… #tag, @ to link an event, a period or a path"
+        onInput={onInput} onKeyDown={onKeyDown} onClick={onClick} onBlur={() => setTimeout(() => setQ(null), 120)}
+        onPaste={e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')) }} />
+      {q && found.length > 0 && (
+        <ul className="mention" style={{ left: q.x, top: q.y }} role="listbox">
+          {found.map((it, k) => (
+            <li key={it.ref} role="option" aria-selected={k === q.k} style={{ '--l': it.color, '--i': k }}
+              onMouseDown={e => { e.preventDefault(); pick(it) }}>
+              <i>{it.emoji}</i><span>{it.name}</span><small>{it.kind}{it.date ? ' · ' + it.date : ''}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+// Heading, subheading, plain; bold, italic, underline; list, checklist. The note's own text keeps the focus.
+function Tools({ ed }) {
+  const run = (cmd, v) => {
+    ed.current.focus()
+    if (cmd === 'check') {
+      document.execCommand('insertUnorderedList')
+      blockOf(getSelection().anchorNode).closest('ul')?.classList.toggle('check', true)
+    } else document.execCommand(cmd, false, v)
+    ed.current.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const T = ({ cmd, v, label, children }) => (
+    <button type="button" title={label} aria-label={label} onMouseDown={e => e.preventDefault()} onClick={() => run(cmd, v)}>{children}</button>
+  )
+  return (
+    <span className="tools">
+      <T cmd="formatBlock" v="h3" label="Heading"><b>H1</b></T>
+      <T cmd="formatBlock" v="h4" label="Subheading"><b>H2</b></T>
+      <T cmd="formatBlock" v="div" label="Normal text">Aa</T>
+      <T cmd="bold" label="Bold"><b>B</b></T>
+      <T cmd="italic" label="Italic"><i>I</i></T>
+      <T cmd="underline" label="Underline"><u>U</u></T>
+      <T cmd="insertUnorderedList" label="List"><Icon d={I.list} /></T>
+      <T cmd="check" label="Checklist"><Icon d={I.check} /></T>
+    </span>
+  )
+}
+
+function Actions({ n, api, after = () => {} }) {
+  const [paint, setPaint] = useState(false)
+  if (paint) {
+    return (
+      <span className="acts swatches" onMouseLeave={() => setPaint(false)}>
+        {COLORS.map((c, i) => (
+          <button key={c || 'none'} className="sw" style={{ '--sw': c || '#1b1e22', '--i': i }} aria-pressed={(n.color ?? '') === c}
+            aria-label={c ? `Colour ${c}` : 'No colour'} onClick={e => { e.stopPropagation(); api.edit(n.id, { color: c }); setPaint(false) }} />
+        ))}
+      </span>
+    )
+  }
+  const A = ({ d, label, on }) => (
+    <button title={label} aria-label={label} onClick={e => { e.stopPropagation(); on() }}><Icon d={d} /></button>
+  )
+  return (
+    <span className="acts">
+      <A d={I.color} label="Colour" on={() => setPaint(true)} />
+      <A d={n.arch ? I.unarchive : I.archive} label={n.arch ? 'Unarchive' : 'Archive'} on={() => { after(); api.archive(n.id, !n.arch) }} />
+      <A d={I.copy} label="Make a copy" on={() => api.copy(n)} />
+      <A d={I.trash} label="Delete" on={() => { after(); api.drop(n.id) }} />
+    </span>
+  )
+}
+
+// A tile: the note as you read it. Checkboxes, tags and chips answer right on the tile; the rest opens it.
+// Pressed, it tilts toward the finger, like a Metro tile.
+function Tile({ n, api, open, onRef, onTag, named }) {
+  const press = e => {
+    const r = e.currentTarget.getBoundingClientRect()
+    e.currentTarget.style.setProperty('--tx', `${((e.clientY - r.top) / r.height - 0.5) * -10}deg`)
+    e.currentTarget.style.setProperty('--ty', `${((e.clientX - r.left) / r.width - 0.5) * 10}deg`)
+    e.currentTarget.classList.add('press')
+  }
+  const lift = e => e.currentTarget.classList.remove('press')
+  const click = e => {
+    if (e.target.closest('button')) return
+    const ref = e.target.closest('.ref'), tag = e.target.closest('.tag'), li = e.target.closest('ul.check > li')
+    if (ref) return onRef(ref.dataset.ref)
+    if (tag && onTag) return onTag(tag.dataset.tag.toLowerCase())
+    if (li && e.clientX - li.getBoundingClientRect().left < 2) {
+      const i = [...e.currentTarget.querySelectorAll('ul.check > li')].indexOf(li)
+      const t = document.createElement('template')
+      t.innerHTML = n.html
+      t.content.querySelectorAll('ul.check > li')[i]?.classList.toggle('done')
+      return api.edit(n.id, { html: t.innerHTML })
+    }
+    open(n.id)
+  }
+  return (
+    <article className={`tile${n.pin ? ' pinned' : ''}`} tabIndex={0} aria-label={n.title || textOf(n.html).slice(0, 60)}
+      style={{ '--c': n.color || undefined, viewTransitionName: named ? 'n' + String(n.id).replace('.', '_') : undefined }}
+      onPointerDown={press} onPointerUp={lift} onPointerLeave={lift} onClick={click}
+      onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && open(n.id)}>
+      {n.title && <h3>{n.title}</h3>}
+      <div className="rt" dangerouslySetInnerHTML={{ __html: deco(n.html) }} />
+      {!n.arch && (
+        <button className="pin" aria-pressed={!!n.pin} title={n.pin ? 'Unpin' : 'Pin'} aria-label={n.pin ? 'Unpin' : 'Pin'}
+          onClick={e => { e.stopPropagation(); api.pin(n.id) }}><Icon d={I.pin} /></button>
+      )}
+      <Actions n={n} api={api} />
+    </article>
+  )
+}
+
+// The note open, over everything: title, text, tools, the same actions as its tile.
+function Sheet({ n, api, refs, onRef, close }) {
+  const d = useRef(null), ed = useRef(null)
+  useLayoutEffect(() => { d.current.showModal() }, [])
+  const shut = () => d.current?.open && d.current.close()
+  return (
+    <dialog ref={d} className="sheet-note" style={{ '--c': n.color || undefined }}
+      onClose={() => { api.tidy(n.id); close() }} onClick={e => e.target === d.current && shut()}>
+      <div className="in">
+        <input className="nt" value={n.title} placeholder="Title" aria-label="Title" onChange={e => api.edit(n.id, { title: e.target.value })} />
+        <Editor html={n.html} set={html => api.edit(n.id, { html })} refs={refs} edRef={ed} autoFocus={!n.html || n.html.startsWith('<span class="ref"')} />
+        <p className="refs">{refsIn(n.html).map(r => refs.find(x => x.ref === r)).filter(Boolean).map(r => (
+          <button key={r.ref} className="ref" style={{ '--l': r.color }} onClick={() => { shut(); onRef(r.ref) }}>{r.emoji} {r.name} →</button>
+        ))}</p>
+      </div>
+      <footer>
+        <Tools ed={ed} />
+        <Actions n={n} api={api} after={shut} />
+        <small>Edited {when(n.at)}</small>
+        <button className="shut" onClick={shut}>Close</button>
+      </footer>
+    </dialog>
+  )
+}
+
+// The page: the notes, and at the right a link to the archive. Opening the archive slides the whole board left,
+// the link riding to the left edge with a way back beside it. Taking a note is a sleeve, like the line's.
+export function NoteBoard({ api, refs, onRef, at, open }) {
+  const [arch, setArch] = useState(false)
+  const [tag, setTag] = useState(null)
+  const [openId, setOpenId] = useState(null)
+  const sheet = api.notes.find(n => n.id === openId)
+  const turn = a => { setArch(a); setTag(null) }
+
+  const panel = mine => {
+    const live = api.notes.filter(n => !!n.arch === mine)
+    const counts = {}
+    for (const n of live) for (const t of tagsOf(n.html)) counts[t] = (counts[t] ?? 0) + 1
+    const shown = live.filter(n => !tag || tagsOf(n.html).includes(tag))
+    const groups = mine ? [['', shown]] : [['Pinned', shown.filter(n => n.pin)], ['Others', shown.filter(n => !n.pin)]]
+    const both = groups.filter(g => g[1].length).length > 1
+    return (
+      <div className="panel" inert={mine !== arch}>
+        {Object.keys(counts).length > 0 && (
+          <p className="tags">
+            {Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([t, c]) => (
+              <button key={t} aria-pressed={tag === t} onClick={() => vt(() => setTag(tag === t ? null : t))}>#{t}<small>{c}</small></button>
+            ))}
+          </p>
+        )}
+        {!shown.length && (mine || tag) && <p className="empty">{mine ? 'Archived notes appear here.' : `No notes with #${tag}.`}</p>}
+        {groups.map(([label, ns]) => ns.length > 0 && (
+          <section key={label || 'all'}>
+            {both && <h4 className="group">{label}</h4>}
+            <div className="tiles">
+              {ns.map(n => <Tile key={n.id} n={n} api={api} open={setOpenId} onRef={onRef} onTag={t => vt(() => setTag(t))} named={n.id !== openId} />)}
+            </div>
+          </section>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className={`board${arch ? ' arch' : ''}`}>
+      <div className="nhead">
+        <button className="back" onClick={() => turn(false)} aria-label="Back to notes" tabIndex={arch ? 0 : -1}>←</button>
+        <button className="arch-link" onClick={() => turn(!arch)} aria-pressed={arch}>
+          Archive <small>{api.notes.filter(n => n.arch).length || ''}</small>
+        </button>
+      </div>
+      <div className="track">
+        {panel(false)}
+        {panel(true)}
+      </div>
+      {sheet && <Sheet key={sheet.id} n={sheet} api={api} refs={refs} onRef={onRef} close={() => setOpenId(null)} />}
+      {createPortal(
+        <button className={`sleeve fab take${arch ? ' gone' : ''}`} style={{ '--at': at }} inert={!open || arch} onClick={() => setOpenId(api.add({ html: tag ? `#${tag}&nbsp;` : '' }))}>
+          <i aria-hidden="true">+</i> Take a note
+        </button>, document.body)}
+    </div>
+  )
+}
+
+// In an event: a link to its notes, which open over the line; a new note there starts linked to it.
+export function Attached({ it, api, refs, onRef }) {
+  const [list, setList] = useState(false)
+  const [openId, setOpenId] = useState(null)
+  const d = useRef(null)
+  useLayoutEffect(() => { if (list) d.current.showModal() }, [list])
+  const ns = api.notes.filter(n => refsIn(n.html).includes(it.ref))
+  const sheet = api.notes.find(n => n.id === openId)
+  const seed = () => `<span class="ref" contenteditable="false" data-ref="${it.ref}" style="--l: ${it.color}">${esc(`${it.emoji ?? ''} ${it.name}`.trim())}</span>&nbsp;`
+  return (
+    <>
+      <button className="notes-link" onClick={() => setList(true)}>
+        {ns.length ? `${ns.length} note${ns.length > 1 ? 's' : ''}` : 'No notes yet'} <span aria-hidden="true">→</span>
+      </button>
+      {list && (
+        <dialog ref={d} className="attached" onClose={() => setList(false)} onClick={e => e.target === d.current && d.current.close()}>
+          <header>
+            <h3>Notes on <span className="ref" style={{ '--l': it.color }}>{it.emoji} {it.name}</span></h3>
+            <button className="t" onClick={() => setOpenId(api.add({ html: seed() }))}>+ Note</button>
+            <button className="shut" onClick={() => d.current.close()}>Close</button>
+          </header>
+          {ns.length ? <div className="tiles">{ns.map(n => <Tile key={n.id} n={n} api={api} open={setOpenId} onRef={r => { d.current.close(); onRef(r) }} />)}</div>
+            : <p className="empty">No notes on this event yet. Write one, or link it from any note with @.</p>}
+        </dialog>
+      )}
+      {sheet && <Sheet key={sheet.id} n={sheet} api={api} refs={refs} onRef={onRef} close={() => setOpenId(null)} />}
+    </>
+  )
+}
+
+// The note's last word: what just happened, and a way back. A popover, so it sits above any open note.
+export function Toast({ api }) {
+  const el = useRef(null)
+  useEffect(() => { if (api.toast) { el.current.hidePopover?.(); el.current.showPopover?.() } }, [api.toast?.k])
+  if (!api.toast) return null
+  return (
+    <div ref={el} popover="manual" className="toast" key={api.toast.k} role="status">
+      {api.toast.text}<button onClick={api.undo}>Undo</button>
+    </div>
+  )
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.impeccable/review/
+.DS_Store
+data/
+server/__pycache__/

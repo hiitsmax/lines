@@ -1,0 +1,19 @@
+/* Settings › Identities and Activity (src/identities.jsx), in the settings' own band layout. */
+.settings .irow-id { display: grid; grid-template-columns: minmax(140px, 220px) 110px 1fr auto; align-items: center; gap: 12px; padding: 4px 0; }
+.settings .irow-id .cname { font-weight: 600; }
+.settings small { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
+.settings .idents code { font-size: 13px; color: var(--muted); }
+.settings .acts { display: flex; gap: 6px; }
+.settings .acts button { padding: 6px 12px; border-radius: 999px; font: 600 13px/1 var(--text); color: var(--muted); box-shadow: inset 0 0 0 1px var(--rule); }
+.settings .acts button:hover { color: var(--enamel); }
+.settings .addid { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.settings .addid .addpath { margin: 0; }
+.settings .addid input { width: 220px; border-color: var(--rule); }
+.settings .shown { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 18px; padding: 14px 16px; border-radius: 12px; background: var(--plate); }
+.settings .shown p { flex-basis: 100%; margin: 0; color: var(--enamel); font-size: 14px; }
+.settings .shown input { flex: 1; min-width: 280px; border-color: var(--rule); font-family: ui-monospace, monospace; font-size: 13px; }
+.settings .shown .addpath { margin: 0; }
+.settings .err { color: #e4322b; }
+.settings .activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.settings .activity li { display: grid; grid-template-columns: 120px 110px 1fr; gap: 12px; font-size: 14px; color: var(--muted); }
+.settings .activity b { color: var(--enamel); font-weight: 600; }
