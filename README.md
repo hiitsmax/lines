@@ -6,6 +6,10 @@ Lines is a personal life timeline drawn like a metro map. Every part of your lif
 work, study, people, wellbeing, travel, side projects. They run side by side, newest at the top, Today
 near the top. You see the road you walked on each line, and what you keep in mind ahead.
 
+![Time moves in one direction. We keep many paths open in that same direction.](docs/media/claim.gif)
+
+▶ [Watch the 30-second launch video](docs/media/launch.mp4)
+
 > [!WARNING]
 > **Vibe-coded on a Sunday afternoon.** This whole repo was built in one day with AI agents
 > (Claude Code, with GPT in Codex and ChatGPT as a second opinion). Nobody has reviewed the code yet.
@@ -29,6 +33,11 @@ the browser only, keeps your changes in memory, and needs no server. Desktop onl
   **Big things** (what defines a path), **Main things** (what you care about),
   **All things** (what helps the main things), **Trivial things** (what just has to get done).
 - **Pinch over a line** to enter that path and see its sub-paths. Pinch out to go back home.
+
+| Four levels of detail | Into a path |
+| --- | --- |
+| ![Pinch from Big things to Trivial things](docs/media/levels.gif) | ![Pinch into People](docs/media/enter-a-path.gif) |
+
 - **Interchanges**: one event on several paths links those lines (a trip with your partner is on
   Travel and on People).
 - **Periods**: drag along a line (or use **+ Period**) to mark a stretch of time, like a thesis or a
@@ -37,6 +46,8 @@ the browser only, keeps your changes in memory, and needs no server. Desktop onl
   **notes** (tags, colours, links to events and paths). On the left: the **manifesto** and **settings**.
 - **Settings**: rename paths, pick emoji and colours, decide which level each kind of event lives on,
   and which level opens at which hour of the week.
+
+![Swipe from home to bullets and notes](docs/media/pages.gif)
 
 ## Full setup: your own data
 
