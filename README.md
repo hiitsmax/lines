@@ -8,14 +8,14 @@ near the top. You see the road you walked on each line, and what you keep in min
 
 ![Time moves in one direction. We keep many paths open in that same direction.](docs/media/claim.gif)
 
-▶ [Watch the 30-second launch video](docs/media/launch.mp4)
+**[Try it in your browser →](https://hiitsmax.github.io/lines/)** (desktop, trackpad) · ▶ [Watch the 30-second launch video](docs/media/launch.mp4)
 
 > [!WARNING]
 > **Vibe-coded on a Sunday afternoon.** This whole repo was built in one day with AI agents
 > (Claude Code, with GPT in Codex and ChatGPT as a second opinion). Nobody has reviewed the code yet.
 > Take the code quality with a grain of salt and look at the idea: issues and ideas are welcome.
 
-## Try it
+## Run it locally
 
 Needs Node 23.6 or newer.
 
