@@ -77,6 +77,18 @@ Changes are also sent out as MCP events through [dots-bridge](https://github.com
 agent can follow your timeline as it changes. In **Settings › Identities** you see every key and the full
 history of who changed what.
 
+### Use it with your agents
+
+This repo is also a plugin marketplace. The plugins add the MCP server and a skill with `server/GUIDE.md`;
+each agent reads its key from its own environment variable (`LINES_CLAUDE_CODE_KEY`, `LINES_CODEX_KEY`).
+
+- **Claude Code:** `/plugin marketplace add hiitsmax/lines`, then `/plugin install lines@lines`.
+- **Codex:** `codex plugin marketplace add hiitsmax/lines`, then `codex plugin add lines@lines`.
+- **ChatGPT and its agent:** through an OpenAI Secure MCP Tunnel that exposes only `/mcp`, and MCP
+  events through dots-bridge.
+
+Keys, identities and every step: [docs/agents.md](docs/agents.md).
+
 ## Code map
 
 | Where | What |
@@ -94,7 +106,8 @@ history of who changed what.
 | `src/data.ts` | The fictional demo life. |
 | `server/lines_server.py` | Local API for the app and MCP server for agents. |
 | `server/store.py` | SQLite store: documents, audit, identities and keys. |
-| `docs/` | Product and design notes. |
+| `plugins/` | The Claude Code and Codex plugins (marketplaces in `.claude-plugin/` and `.agents/plugins/`). |
+| `docs/` | Product and design notes, and [agents.md](docs/agents.md). |
 | `scripts/check.mjs` | A few asserts on the model: `npm test`. `npm run typecheck` runs TypeScript. |
 
 ## License

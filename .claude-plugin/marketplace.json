@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "lines",
+  "description": "Lines: your life timeline drawn like a metro map, read and written by your agents over MCP.",
+  "owner": { "name": "hiitsmax", "url": "https://github.com/hiitsmax" },
+  "plugins": [
+    {
+      "name": "lines",
+      "description": "Read and change your Lines timeline from Claude Code: paths, events, periods, notes, bullets.",
+      "source": "./plugins/claude-code",
+      "category": "productivity"
+    }
+  ]
+}

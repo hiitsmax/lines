@@ -1,0 +1,10 @@
+{
+  "name": "lines",
+  "version": "0.1.0",
+  "description": "Read and change your Lines timeline from Claude Code: paths, events, periods, notes, bullets.",
+  "author": { "name": "hiitsmax", "url": "https://github.com/hiitsmax" },
+  "homepage": "https://github.com/hiitsmax/lines",
+  "repository": "https://github.com/hiitsmax/lines",
+  "license": "MIT",
+  "keywords": ["timeline", "life", "mcp"]
+}

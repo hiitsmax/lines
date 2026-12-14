@@ -80,7 +80,7 @@ Events and goals never flow into bullets by themselves.
 
 ## Events to the dot (MCP Events)
 
-When the owner asks, subscribe to `app.message.created` with `channel="path"`. Each event is a batch of
+When the owner asks, subscribe to `app.message.created` with `channel="lines"`. Each event is a batch of
 changes made by the owner in the app or by another agent: `data.text` lists them in words
 ("Me (app): added event 'X' (2026-12-14)"), `data.metadata` has `docs`, `by` and `audit_ids`; read
 details with `get_history(since_id=…)`. Your own changes are never sent back to you. These are

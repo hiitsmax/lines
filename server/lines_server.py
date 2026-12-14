@@ -5,7 +5,7 @@ Two ports, one process, one SQLite store (store.py):
   MCP  127.0.0.1:8772  agents (Claude Code, Codex, the dot through an OpenAI Secure MCP Tunnel).
 Every request carries "Authorization: Bearer <key>"; the key names an identity; every change is audited
 with it. Changes go out as MCP resource updates (local agents) and, batched, as MCP Events to the dot
-(app.message.created, channel "path", through dots-bridge, like the Telegram plugin).
+(app.message.created, channel "lines", through dots-bridge, like the Telegram plugin).
 
 LINES_MODE=demo runs the launch demo instead: data/demo.db, ports 8781/8782, app on 5180.
 

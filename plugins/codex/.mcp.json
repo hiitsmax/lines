@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "lines": {
+      "type": "http",
+      "url": "http://127.0.0.1:8772/mcp",
+      "bearer_token_env_var": "LINES_CODEX_KEY"
+    }
+  }
+}
