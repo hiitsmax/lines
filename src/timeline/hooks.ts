@@ -1,11 +1,11 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { calm } from '../lib/util.ts'
-import { GAP } from './geometry.ts'
+import { BAND, GAP } from './geometry.ts'
 import type { DescRow } from './time.ts'
 import type { TimeCfg } from '../types.ts'
 
 // A period being drawn: its moving end follows the pointer, a little behind it.
-export interface Drag { ci: number; y0: number; y1: number; sy: number; moved: boolean }
+export interface Drag { ci: number; y0: number; y1: number; sy: number; moved: boolean; x0?: number }
 export function useDrawLoop(drawing: boolean, dr: RefObject<Drag | null>, frame: Dispatch<SetStateAction<number>>) {
   useEffect(() => {
     if (!drawing) return
@@ -54,7 +54,7 @@ export function useMonthFloat(floatRef: RefObject<HTMLElement | null>, wrap: Ref
     if (!el) return
     let raf = 0, hid: HTMLElement | null = null
     const place = () => {
-      const top = 14, ms = wrap.current.querySelectorAll<HTMLElement>('.line .mon')
+      const top = 14 + BAND, ms = wrap.current.querySelectorAll<HTMLElement>('.line .mon')
       let cur = null, below = Infinity
       // Measured by the row that holds it: a row off screen skips drawing its contents, so they measure as nothing.
       for (const m of ms) { const t = m.parentElement!.getBoundingClientRect().top + (parseFloat(m.style.top) || 6); if (t <= top) cur = m; else { below = t; break } }

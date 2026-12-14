@@ -1,0 +1,120 @@
+/* ---- Phones (up to 600 px). The same signage, set for one hand: the map drawn narrower (geometry.ts, PHONE),
+   the dates in a slim column, titles on up to two lines, every page one column. Fingers: one sideways turns the
+   pages (swipe.ts), two pinch the line (usePinch.ts); here the line keeps them from zooming the page. */
+@media (max-width: 600px) {
+  html, body { overflow-x: clip; }
+  /* The pages' big titles, under the top band. */
+  .ghost { top: calc(56px + env(safe-area-inset-top)); }
+  .page-ghost { font-size: 34vw; }
+  main.home { touch-action: pan-y; }
+  .page { touch-action: pan-y pinch-zoom; }
+  /* Under 16 px, iOS zooms into a field when it takes focus. */
+  input, select, textarea, .field, .prow .till input, .opening input, .settings .shown input { font-size: 16px; }
+
+  /* The line: a 60 px date column, the lines, the titles. */
+  .home { --rail: 90px; padding: 34vh 0 46vh; }
+  .lv { --rw: 80px; }
+  .lv .when { padding-right: 16px; grid-auto-flow: row; justify-items: end; gap: 3px; font-size: 14px; }
+  .home .when b { font-size: 22px; letter-spacing: -0.02em; }
+  .home .pips { display: none; }
+  .home .name { gap: 6px; padding: 6px 0; font-size: 20px; line-height: 1.05; }
+  .home .item.big .name { font-size: 22px; }
+  .home .item.ch .name { font-size: 26px; }
+  /* Below 120 px of room a big title steps down to the normal size; a word longer than the room breaks. */
+  .lv .item > .name { grid-column: 4; justify-self: stretch; container-type: inline-size; }
+  @container (max-width: 120px) { .home .item.big .name .title, .home .item.ch .name .title { font-size: 20px; } }
+  .lv .name .title { overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; padding-right: 10px; }
+  .home .item.oggi .name { flex-wrap: wrap; gap: 2px 10px; font-size: 26px; }
+  .home .item.oggi small { font-size: 14px; }
+  .home .chapter { padding-left: calc(var(--rail) + 20px); }
+  /* A row's details only once it is open. */
+  .lv .item:not(.pinned) .hint { display: none; }
+  .home .hint { white-space: normal; }
+  /* The ruler, quieter: no week names, no key; the month's lane is small. */
+  .lv .wk, .lv .tick > small, .ruler-key { display: none; }
+  .lv .tick.week { --len: 12px; }
+  .lv .mon { left: 8px; font-size: 13px; }
+  .lv .since { left: calc(var(--rail) - 38px); font-size: 11px; }
+  .lv .stop { stroke-width: 3.5; }
+  .lv .period .edge { stroke-width: 2; }
+  .lv .cross .air { stroke-width: 10; }
+  .lv .cross.push .air { stroke-width: 30; }
+  .lv .cross .thru { stroke-width: 4; }
+  .lv .chip text, .lv .period text, .lv .plabel { font-size: 11px; }
+
+  /* The open event: its fields under their labels, the width of the screen. */
+  .lv .inset { --nx: calc(var(--rail) - 20px + var(--track) + 8px); }
+  .lv .inset-in { padding: 14px 16px 18px; }
+  .lv .irow { grid-template-columns: 1fr; gap: 6px; }
+  .lv .irow b { margin-top: 8px; padding: 0; text-align: left; }
+  .lv .inset select.box { min-width: 0; max-width: 100%; }
+  .lv .heads-up { margin-left: 16px; margin-right: 16px; }
+  .lv .name.editing { padding-right: 14px; }
+
+  /* Where you are and the level: small, top right; the level shows only itself until tapped (parts.tsx, Levels). */
+  /* One band across the top, in the ground's colour: where you are on the left, the level on the right. The line
+     runs under it and fades out at its edge. */
+  .crumbs {
+    left: 0; right: 0; top: 0; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0;
+    align-items: center; gap: 0; background: var(--ground); font-size: 17px;
+  }
+  .crumbs::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(var(--ground), transparent); pointer-events: none; }
+  .crumbs button { padding: 12px 6px; }
+  .crumbs button + button::before { margin-right: 8px; }
+  .crumbs button:not(:nth-last-child(-n + 2)) { display: none; }
+  .level { right: 6px; top: calc(6px + env(safe-area-inset-top)); z-index: 5; gap: 0; font-size: 17px; pointer-events: auto; }
+  .level button { min-height: 44px; padding: 0 10px; transition: color 0.25s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+  .level [aria-current]::after { margin-top: 1px; }
+  .level:not(.open) button:not([aria-current]) { display: none; }
+  .level.open { padding: 4px 0; background: var(--ground); box-shadow: 0 12px 30px rgb(0 0 0 / 0.6); }
+
+  /* Actions: the sleeve and its form, a sheet across the bottom. */
+  .fab { right: 16px; }
+  .sleeve { height: 56px; }
+  .pform { left: 12px; right: 12px; bottom: 56px; width: auto; }
+  .toast { inset: auto 12px 16px 12px; }
+
+  /* Pages: one column, the screen's width. */
+  .page { padding: 30vh 20px 96px; }
+  .settings > section { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 0 30px; }
+  .prow.phead, .prow .since { display: none; }
+  .prow { grid-template-columns: 36px minmax(0, 1fr) 24px 32px 32px; gap: 4px; }
+  .prow .till { grid-column: 2 / -1; grid-row: 2; }
+  .prow .till input { width: 150px; }
+  .prow > button { width: 32px; height: 32px; }
+  .settings ul ul { margin-left: 12px; padding-left: 10px; }
+  .emopop { grid-template-columns: repeat(6, 36px); }
+  .crow { grid-template-columns: 32px minmax(0, 1fr) 28px; gap: 8px; }
+  .crow .seg, .crow small { grid-column: 2 / -1; }
+  .seg { flex-wrap: wrap; }
+  .seg button { padding: 10px 12px; }
+  .timegrid { grid-template-columns: minmax(0, 1fr) auto; gap: 10px 12px; }
+  .opening { grid-template-columns: 58px repeat(7, minmax(0, 1fr)) 28px; gap: 3px; }
+  .opening > button:not(.x) { height: 40px; font-size: 11px; }
+  .opening input { padding: 4px 2px; }
+  .settings .addid { flex-wrap: wrap; }
+  .settings .addid input, .settings .shown input { width: 100%; min-width: 0; }
+  .settings .irow-id { grid-template-columns: minmax(0, 1fr) auto; }
+  .settings .activity li { grid-template-columns: 90px 1fr; }
+  .bullets { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+  .bullets li button { padding: 12px 0; }
+  .nhead .arch-link { min-height: 44px; }
+  .tiles { columns: 1; }
+  .tile .acts, .tile .pin { opacity: 1; translate: 0 0; }
+  .sheet-note { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; }
+  .attached { width: 100vw; max-width: 100vw; }
+  .mention { width: min(340px, calc(100vw - 24px)); }
+
+  /* The manifesto. */
+  .page.manifesto ol { padding-left: 48px; }
+  .page.manifesto ol::before { left: 11px; }
+  .page.manifesto li::before { left: calc(-34px - var(--r) / 2); }
+  .page.manifesto h3 { font-size: 34px; }
+  .page.manifesto p { font-size: 17px; }
+}
+
+/* No hover on a touch screen: a tapped row would stay lit and dim the others until the next tap. */
+@media (hover: none) {
+  .home .line:has(.name:hover) .item:not(:has(.name:hover)) > .name { opacity: 1; }
+  .home .item:has(.name:hover) .name, .home .item:has(.name:hover) .when b { transform: none; }
+}

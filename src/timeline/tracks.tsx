@@ -3,9 +3,12 @@ import { long, mindOf, span } from '../lib/format.ts'
 import { HORIZON, pathTo, score, TODAY } from '../model.ts'
 import type { Line, PeriodDraft, PeriodView } from '../types.ts'
 import { center, type Anchor } from './anchor.ts'
-import { chipY, jointD, LW, nearChip, P, PG, PW, share, swell, toD, TR, type Chip, type Joint, type Shape, type Span, type Track } from './geometry.ts'
+import { BAND, chipY, jointD, LW, PHONE, S, Z, nearChip, P, PG, PW, share, swell, toD, TR, type Chip, type Joint, type Shape, type Span, type Track } from './geometry.ts'
 import { ChipBody, Scroll } from './parts.tsx'
 import type { DescRow } from './time.ts'
+
+// A line's name takes a tap across its lane on a phone (lanes there are narrower than a finger).
+const HIT = PHONE ? S : 22
 
 // What the lines' drawing needs from LineView: its rows, its lines and where they run, and its handlers.
 export interface TracksView {
@@ -37,7 +40,7 @@ export interface TracksView {
   svgBox: () => DOMRect
   down: (e: PointerEvent<SVGPathElement>, ci: number) => void
   move: (e: PointerEvent<SVGSVGElement>) => void
-  up: () => void
+  up: (e?: { type: string }) => void
   go: (next: string[], a?: Anchor | null) => void
   edit: (p: PeriodDraft) => void
   setLit: (id: string | null) => void
@@ -86,7 +89,7 @@ export function drawTracks(v: TracksView) {
     const { top, bot } = boxOf(p, ext), room = bot - top - 20
     const name = p.name.length * 6.6 > room ? p.name.slice(0, Math.max(0, Math.floor(room / 6.6) - 1)) + '…' : p.name
     const len = name.length * 6.6
-    const y = Math.max(top + 10 + len, Math.min(bot - 10, vt + 60 + len))
+    const y = Math.max(top + 10 + len, Math.min(bot - 10, vt + 60 + BAND + len))
     return <text className="plabel" style={{ '--l': p.color }} transform={`translate(${x + PG + p.lane * P + PW / 2} ${y}) rotate(-90)`}>{name}</text>
   }
 
@@ -102,8 +105,8 @@ export function drawTracks(v: TracksView) {
   const stops = desc.map((r, i) => {
     const y = yOf(i)
     if (r.oggi) {
-      const a = Math.min(...nx) - 13, b = Math.max(...nx) + 13
-      return <rect key="oggi" className="now" x={a} y={y - 13} width={b - a} height="26" rx="13" />
+      const a = Math.min(...nx) - 13 * Z, b = Math.max(...nx) + 13 * Z
+      return <rect key="oggi" className="now" x={a} y={y - 13 * Z} width={b - a} height={26 * Z} rx={13 * Z} />
     }
     const sx = r.stations.map(s => X(s.ci, i))
     const cls = `stop${r.future ? ' future' : ''}${mindOf(r) ? ' mind' : ''}${at === i ? ' on' : ''}`
@@ -114,18 +117,18 @@ export function drawTracks(v: TracksView) {
       <g key={i} className="bar" style={{ animationDelay: `${-((i * 0.77) % 3)}s` }}>
         {share(r.stations.map(s => ({ x: X(s.ci, i), color: s.col.color })), Math.min(...sx), Math.max(...sx), 4)
           .map(g => <rect key={g.k} className="seg" mask="url(#overpass)" style={{ fill: g.color, clipPath: g.clip }} x={Math.min(...sx)} y={y - 4} width={Math.max(...sx) - Math.min(...sx)} height="8" />)}
-        {r.stations.map(s => <circle key={s.ci} className={cls} style={{ '--l': s.col.color }} cx={X(s.ci, i)} cy={y} r="12" />)}
+        {r.stations.map(s => <circle key={s.ci} className={cls} style={{ '--l': s.col.color }} cx={X(s.ci, i)} cy={y} r={12 * Z} />)}
       </g>
     )
-    return <circle key={i} className={cls} style={st} cx={sx[0]} cy={y} r={score(r.top) >= 4 ? 13 : 10} />
+    return <circle key={i} className={cls} style={st} cx={sx[0]} cy={y} r={(score(r.top) >= 4 ? 13 : 10) * Z} />
   })
   // What a line's name can melt into as it slides along: its stops, the interchanges and Oggi crossing it.
   const shapes = desc.flatMap((r, i): Shape[] => {
     const y = yOf(i)
-    if (r.oggi) return [{ i, a: Math.min(...nx) - 13, b: Math.max(...nx) + 13, y, h: 13, now: true }]
+    if (r.oggi) return [{ i, a: Math.min(...nx) - 13 * Z, b: Math.max(...nx) + 13 * Z, y, h: 13 * Z, now: true }]
     const sx = r.stations.map(s => X(s.ci, i)), fx = foreign(r, i).map(f => f.x)
-    if (sx.length > 1) return [{ i, a: Math.min(...sx), b: Math.max(...sx), y, h: 4, link: true, foreign: fx }, ...sx.map(x => ({ i, a: x, b: x, y, r: 14.5 }))]
-    return [{ i, a: sx[0], b: sx[0], y, r: (score(r.top) >= 4 ? 13 : 10) + 2.5 }]
+    if (sx.length > 1) return [{ i, a: Math.min(...sx), b: Math.max(...sx), y, h: 4, link: true, foreign: fx }, ...sx.map(x => ({ i, a: x, b: x, y, r: 14.5 * Z }))]
+    return [{ i, a: sx[0], b: sx[0], y, r: ((score(r.top) >= 4 ? 13 : 10) + 2.5) * Z }]
   })
   // Each line's name: a solid pill on the line, riding down with the screen within its straight run.
   const chips: Chip[] = trunk ? tracks.flatMap(k => (k ? k.runs.map((r, n) => ({
@@ -161,7 +164,7 @@ export function drawTracks(v: TracksView) {
 
   return (
     <>
-        <svg className={`tracks${ghost ? ' focus' : ''}`} width={width} height={height} aria-hidden="true" onPointerMove={move} onPointerUp={up}>
+        <svg className={`tracks${ghost ? ' focus' : ''}`} width={width} height={height} aria-hidden="true" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           <defs>
             <filter id="melt" x="-100%" y="-30%" width="300%" height="160%" colorInterpolationFilters="sRGB">
               <feGaussianBlur stdDeviation="5" />
@@ -216,7 +219,7 @@ export function drawTracks(v: TracksView) {
               <g className="incoming" style={{ opacity: Math.min(1, (p - 0.4) / 0.2) * 0.25 }}>
                 {next.incoming.map(({ r, y }) => {
                   const yy = mapY(y)
-                  return yy > vt - 40 && yy < vt + innerHeight + 40 && r.stations.map(st => <circle key={r.top.id + st.ci} cx={X(st.ci)} cy={yy} r="10" style={{ '--l': st.col.color }} />)
+                  return yy > vt - 40 && yy < vt + innerHeight + 40 && r.stations.map(st => <circle key={r.top.id + st.ci} cx={X(st.ci)} cy={yy} r={10 * Z} style={{ '--l': st.col.color }} />)
                 })}
               </g>
             )}
@@ -226,7 +229,7 @@ export function drawTracks(v: TracksView) {
             {/* The pills stay on top: what they meet is drawn again over the melt, with every pill cut out of it. */}
             <mask id="chipmask" maskUnits="userSpaceOnUse" x={-9999} y={-9999} width={99999} height={99999}>
               <rect x={-9999} y={-9999} width={99999} height={99999} fill="#fff" />
-              {chips.map(c => <rect key={c.key} x={c.x - 16} y={chipY(c, vt)} width={32} height={c.h} rx={16} fill="#000" />)}
+              {chips.map(c => <rect key={c.key} x={c.x - 16 * Z} y={chipY(c, vt)} width={32 * Z} height={c.h} rx={16 * Z} fill="#000" />)}
             </mask>
             <g mask="url(#chipmask)">
               {[...new Set(chips.flatMap(c => nearChip(c, chipY(c, vt), shapes).map(s => s.i)))].map(i => (
@@ -240,7 +243,7 @@ export function drawTracks(v: TracksView) {
                 transform={`translate(${c.x} ${chipY(c, vt) + c.h / 2})`}
                 onMouseEnter={() => setLit(c.id)} onMouseLeave={() => setLit(null)}
                 onClick={home ? () => go(pathTo(c.id), { ...center(), x: svgBox().left + c.x } as Anchor) : undefined}>
-                <rect x={-11} y={-c.h / 2} width={22} height={c.h} rx={11} />
+                <rect x={-HIT / 2} y={-c.h / 2} width={HIT} height={c.h} rx={HIT / 2} />
                 <text transform="rotate(-90)">{c.name}</text>
               </g>
             ))}

@@ -5,7 +5,7 @@ import { projection, type WheelEventState } from 'wheel-gestures'
 // the pages are thrown: where the speed at release would carry them, rounded to a page. A slow push past 0.12
 // of a page still turns the page; less springs back. A new swipe during the throw starts over from there.
 // The deltas are the browser's, signed like deltaX: positive moves toward the next page.
-interface Pager {
+export interface Pager {
   panNow: () => number
   setPan: (p: number) => void
   stop: () => void

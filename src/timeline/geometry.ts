@@ -6,7 +6,14 @@ import { placeRows, rowOf, spaceOf, timeOf, toDesc, type DescRow } from './time.
 // Two pinches. On a line: into that path (out: back home). On the list: detail, Big → Main → All → Trivial things.
 // One geometry for everything: y(row) for the rows, the stops, the lines and the periods; x(line, row) for the lines.
 
-export const S = 48, TR = 20, LW = 6, P = 24, PW = 20, PG = 18, GAP = 50
+// On a phone the map is drawn narrower, so the titles keep room beside it: closer lanes, thinner lines, smaller
+// marks (Z scales the marks). Read once: crossing 600 px takes a reload.
+export const PHONE = matchMedia('(max-width: 600px)').matches
+export const Z = PHONE ? 0.7 : 1
+// The top band on a phone (mobile.css): what rides at the screen's top (names, period labels, the month) keeps below it.
+export const BAND = PHONE ? 64 : 0
+matchMedia('(max-width: 600px)').addEventListener('change', () => location.reload())
+export const S = PHONE ? 24 : 48, TR = PHONE ? 12 : 20, LW = PHONE ? 4 : 6, P = PHONE ? 12 : 24, PW = PHONE ? 10 : 20, PG = PHONE ? 10 : 18, GAP = 50
 
 export interface Pt { x: number; y: number }
 // A line as drawn: its solid run (the past), its dashed run (what is in mind), the straight runs that can hold its name.
@@ -92,7 +99,7 @@ export const share = (ms: { x: number; color: string }[], a: number, b: number, 
     return { k, ...m, l, r, rr, clip: `inset(0 calc(${b - r}px - ${sway(k + 1)}) 0 calc(${l - a}px + ${sway(k)}) round ${rr})` }
   })
 }
-export const chipY = (c: Chip, vt: number) => Math.max(c.top + 30, Math.min(c.bot - 30 - c.h, vt + 40))
+export const chipY = (c: Chip, vt: number) => Math.max(c.top + 30, Math.min(c.bot - 30 - c.h, vt + 40 + BAND))
 // A name's pill, melted (a goo filter on a small group) into its line and into whatever it meets nearby:
 // as it slides, it flows into a stop or an interchange (only the piece of it close by) and back out of it.
 // A line passing over a bar it is not part of never melts into it.

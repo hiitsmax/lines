@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { pathTo } from '../model.ts'
+import { LEVELS } from '../settings/prefs.ts'
 import type { Line } from '../types.ts'
 import { mark, type Anchor } from './anchor.ts'
-import { LW, nearChip, type Chip, type Shape } from './geometry.ts'
+import { LW, nearChip, PHONE, type Chip, type Shape } from './geometry.ts'
 
 // What a row holds, under its title: how many events, then the lines it touches.
 export function Hint({ lines, n }: { lines: Line[]; n: string }) {
@@ -29,7 +30,7 @@ export function Pips({ lines, go, lit }: { lines: Line[]; go: (route: string[], 
 }
 
 export function Ghost({ text }: { text: string }) {
-  return <p className="ghost" key={text} aria-hidden="true" style={{ fontSize: `min(46vh, ${Math.round(170 / text.length)}vw)` }}>{text}</p>
+  return <p className="ghost" key={text} aria-hidden="true" style={{ fontSize: `min(${PHONE ? '34vw' : '46vh'}, ${Math.round((PHONE ? 136 : 170) / text.length)}vw)` }}>{text}</p>
 }
 
 // The screen's top, in the lines' own space, kept current while scrolling; only what rides with it redraws.
@@ -57,5 +58,33 @@ export function ChipBody({ c, y, shapes }: { c: Chip; y: number; shapes: Shape[]
       {nearChip(c, y, shapes).map((s, k) => (s.r ? <circle key={k} cx={c.x} cy={s.y} r={s.r} />
         : <rect key={k} x={Math.max(s.a, c.x - 24)} y={s.y - s.h!} width={Math.min(s.b, c.x + 24) - Math.max(s.a, c.x - 24)} height={s.h! * 2} rx={s.h} />))}
     </g>
+  )
+}
+
+// The level you read at, top right. On a desktop a word per level, only to read (the pinch changes it); on a phone
+// they are buttons, only the current one shows, and a tap opens the four to pick from (mobile.css).
+export function Levels({ detail, pick }: { detail: number; pick: (d: number) => void }) {
+  const [open, setOpen] = useState(false)
+  // Open, a tap anywhere else closes it, and does nothing else (it never opens the event under it).
+  useEffect(() => {
+    if (!open) return
+    const eat = (e: Event) => { e.stopPropagation(); e.preventDefault() }
+    let t = 0
+    const out = (e: PointerEvent) => {
+      if ((e.target as Element).closest?.('.level')) return
+      setOpen(false)
+      addEventListener('click', eat, { capture: true, once: true })
+      t = setTimeout(() => removeEventListener('click', eat, { capture: true }), 700)
+    }
+    addEventListener('pointerdown', out, { capture: true })
+    return () => { removeEventListener('pointerdown', out, { capture: true }); clearTimeout(t) }
+  }, [open])
+  return (
+    <p className={`level${open ? ' open' : ''}`} aria-live="polite">
+      {LEVELS.map((l, k) => PHONE ? (
+        <button key={l} aria-current={k === detail || undefined} aria-expanded={k === detail ? open : undefined}
+          onClick={() => { if (open) pick(k); setOpen(!open) }}>{l}</button>
+      ) : <span key={l} aria-current={k === detail || undefined}>{l}</span>)}
+    </p>
   )
 }

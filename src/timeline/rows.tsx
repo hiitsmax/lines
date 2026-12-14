@@ -101,7 +101,7 @@ export function drawRows(v: RowsView) {
             </span>
           ) : (
             <button className="name" onClick={() => { pinned.current = r.top.id; setHeld({ id: r.top.id, lines: r.top.lines }); setPin(i) }}
-              onMouseEnter={() => enter(i)} onMouseLeave={leave}
+              onPointerEnter={e => e.pointerType !== 'touch' && enter(i)} onPointerLeave={leave}
               aria-label={`${span(r.date, r.end)} ${y}, ${r.top.title}, ${eventi(r.events.length)}`} title={r.top.title}>
               <span className="title">{r.top.title}</span>
               <Hint lines={lines} n={count(r)} />

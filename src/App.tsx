@@ -7,9 +7,10 @@ import { Manifesto } from './pages/Manifesto.tsx'
 import { BOOT, FIRST, ORDER, PAGES, pageNames, RIGHT, setOrder } from './pages/pages.ts'
 import { PAN, rec, REC, RecBadge, setPanVar } from './pages/pan.tsx'
 import { Page, Todos } from './pages/Todos.tsx'
-import { paging } from './paging.ts'
+import { paging, type Pager } from './paging.ts'
 import { levelNow, slotsOf } from './settings/prefs.ts'
 import { Settings } from './settings/Settings.tsx'
+import { swipe } from './swipe.ts'
 import { read, write } from './storage.ts'
 import { center, shot, type Anchor } from './timeline/anchor.ts'
 import { LineView } from './timeline/LineView.tsx'
@@ -130,11 +131,14 @@ export default function App() {
     // Swipes: wheel-gestures tells the fingers from the OS momentum; paging.ts turns that into pages.
     const wg = WheelGestures({ preventWheelAction: 'x', reverseSign: false })
     wg.observe(html)
-    wg.on('wheel', paging({
+    const pager: Pager = {
       panNow, settle, rec, side: () => sideRef.current, width: () => innerWidth, first: FIRST, last: PAGES - 1,
       stop: () => cancelAnimationFrame(anim.current),
       setPan: p => { setPanVar(p); html.classList.toggle('panned', Math.abs(p) > 0.01) },
-    }))
+    }
+    wg.on('wheel', paging(pager))
+    // On a touch screen, one finger sideways.
+    const unswipe = swipe(pager)
     const raw = (e: WheelEvent) => rec('wheel', { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, ctrl: e.ctrlKey, ts: +e.timeStamp.toFixed(1) })
     if (REC) addEventListener('wheel', raw, { capture: true, passive: true })
     const key = (e: KeyboardEvent) => {
@@ -144,7 +148,7 @@ export default function App() {
       if (e.key === 'Escape' && sideRef.current < 0) settle(0)
     }
     addEventListener('keydown', key)
-    return () => { wg.disconnect(); removeEventListener('wheel', raw, { capture: true }); removeEventListener('keydown', key) }
+    return () => { wg.disconnect(); unswipe(); removeEventListener('wheel', raw, { capture: true }); removeEventListener('keydown', key) }
   }, [])
   const anchor = useRef<Anchor | null>(null)
   const notes = useNotes()

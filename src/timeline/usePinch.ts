@@ -32,6 +32,7 @@ export function usePinch(step: (dir: number, a: Anchor | null | undefined, x: nu
   useEffect(() => {
     // A view that just opened ignores the rest of the gesture that opened it.
     // x is set by the first pinch event, before anything reads it.
+    let T: { d0: number; base: number } | null = null, fingers = 0
     const L = { s: 1, raw: 1, timer: 0, base: 1, raf: 0, y: 0, quiet: 0 } as { s: number; raw: number; timer: number; base: number; raf: number; y: number; quiet: number; x: number }
     const left = leftover()
     const holdAt = (y: number) => {
@@ -83,7 +84,8 @@ export function usePinch(step: (dir: number, a: Anchor | null | undefined, x: nu
       if (changed) { L.s = v; setS(v) } else show(v)
       setPinching(true)
       clearTimeout(L.timer)
-      L.timer = setTimeout(settle, 140)
+      // A trackpad never says when the fingers lift: a pause ends the pinch. A touch screen does (tEnd).
+      if (!T) L.timer = setTimeout(settle, 140)
     }
     // Trackpad pinch arrives as a wheel event with ctrlKey (Chrome, Firefox, Edge); Safari sends gestures.
     const wheel = (e: WheelEvent) => {
@@ -91,8 +93,29 @@ export function usePinch(step: (dir: number, a: Anchor | null | undefined, x: nu
       e.preventDefault()
       pinch(L.raw * Math.exp(-e.deltaY * 0.012), e.clientY, e.clientX)
     }
-    const gStart = (e: GestureEvent) => { e.preventDefault(); L.base = L.raw }
-    const gChange = (e: GestureEvent) => { e.preventDefault(); pinch(L.base * e.scale, e.clientY, e.clientX) }
+    // iOS sends both gestures and touches for one pinch: the touches lead (they say where the fingers are).
+    // With fingers on the screen, a gesture is theirs: held only on the line (T), else the page may zoom.
+    const gStart = (e: GestureEvent) => { if (fingers && !T) return; e.preventDefault(); L.base = L.raw }
+    const gChange = (e: GestureEvent) => { if (fingers && !T) return; e.preventDefault(); if (!T) pinch(L.base * e.scale, e.clientY, e.clientX) }
+    // Two fingers on a touch screen, on the line only (there the page keeps them from zooming: touch-action).
+    const two = (e: TouchEvent) => {
+      const [a, b] = e.touches
+      return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }
+    }
+    const tStart = (e: TouchEvent) => {
+      fingers = e.touches.length
+      T = e.touches.length === 2 && (e.target as Element).closest?.('main.home') && !document.documentElement.classList.contains('panned')
+        ? { d0: two(e).d, base: L.raw } : null
+    }
+    const tMove = (e: TouchEvent) => {
+      if (!T || e.touches.length !== 2) return
+      if (e.cancelable) e.preventDefault()
+      const f = two(e), want = Math.max(0.35, Math.min(2.4, T.base * f.d / Math.max(1, T.d0)))
+      pinch(want, f.y, f.x)
+      // A level crossed (the scale starts over at 1) or a pause: the fingers count from here.
+      if (Math.abs(L.raw - want) > 0.001) T = { d0: f.d, base: L.raw }
+    }
+    const tEnd = (e: TouchEvent) => { fingers = e.touches.length; if (T && e.touches.length < 2) { T = null; if (L.raw !== 1) settle() } }
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest?.('input, textarea, select, [contenteditable], dialog')) return
       const dir = e.key === '+' || e.key === '=' ? 1 : e.key === '-' || e.key === 'Escape' ? -1 : 0
@@ -102,7 +125,15 @@ export function usePinch(step: (dir: number, a: Anchor | null | undefined, x: nu
     addEventListener('gesturestart', gStart as EventListener)
     addEventListener('gesturechange', gChange as EventListener)
     addEventListener('keydown', key)
+    addEventListener('touchstart', tStart, { passive: true })
+    addEventListener('touchmove', tMove, { passive: false })
+    addEventListener('touchend', tEnd)
+    addEventListener('touchcancel', tEnd)
     return () => {
+      removeEventListener('touchstart', tStart)
+      removeEventListener('touchmove', tMove)
+      removeEventListener('touchend', tEnd)
+      removeEventListener('touchcancel', tEnd)
       removeEventListener('wheel', wheel)
       removeEventListener('gesturestart', gStart as EventListener)
       removeEventListener('gesturechange', gChange as EventListener)

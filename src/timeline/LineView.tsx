@@ -4,10 +4,10 @@ import { buildView, byId, inLine, pathTo, periodsOf, TODAY } from '../model.ts'
 import { catOf, LEVELS } from '../settings/prefs.ts'
 import type { LifeEvent, Period, PeriodDraft, PeriodView, Prefs } from '../types.ts'
 import { center, mark, morph, restore, rowAt, shot, toOggi, type Anchor } from './anchor.ts'
-import { lanesFor, P, PG, previewOf, S, spansOf, TR, type Joint, type Pt, type Track } from './geometry.ts'
+import { lanesFor, P, PG, PHONE, previewOf, S, spansOf, TR, Z, type Joint, type Pt, type Track } from './geometry.ts'
 import { useDrawLoop, useGapTween, useMonthFloat, type Drag } from './hooks.ts'
 import type { Nb } from './Inset.tsx'
-import { Ghost } from './parts.tsx'
+import { Ghost, Levels } from './parts.tsx'
 import { drawRows } from './rows.tsx'
 import { anchorIndex, dayN, monthLane, placeRows, rowOf, spaceOf, timeOf, toDesc, UNITS } from './time.ts'
 import { drawTracks, type TracksView } from './tracks.tsx'
@@ -58,14 +58,14 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
   const own = useMemo(() => (trunk && !home ? periodsOf(node.id, mine, false) : []), [mine])
   const lanesOf = (ps: PeriodView[]) => Math.max(0, ...ps.map(p => p.lane + 1))
   // Home has no trunk: paths are siblings. Inside a path the trunk is the path itself.
-  const base = home ? TR + 26 : TR + 44 + (own.length ? PG + lanesOf(own) * P : 0)
+  const base = home ? TR + (PHONE ? 0 : 26) : TR + 44 * Z + (own.length ? PG + lanesOf(own) * P : 0)
 
   const alive = (ci: number, d: string) => d >= spans[ci].from! && d <= (spans[ci].fut ?? spans[ci].to!)
   const lane = useMemo(() => lanesFor(cols, spans), [cols])
   // A line's periods ride on its right, so the line grows as thick as its periods: its slot is that much wider.
   const slot: number[] = []
   const wide = (ps: PeriodView[]) => (ps.length ? PG + lanesOf(ps) * P : 0)
-  cols.forEach((_, ci) => { if (lane[ci] != null) slot[lane[ci]] = Math.max(slot[lane[ci]] ?? S, wide(per[ci]) + (per[ci].length ? 16 : S)) })
+  cols.forEach((_, ci) => { if (lane[ci] != null) slot[lane[ci]] = Math.max(slot[lane[ci]] ?? S, wide(per[ci]) + (per[ci].length ? 16 * Z : S)) })
   const x0 = (ci: number) => (trunk ? base + slot.slice(0, lane[ci]).reduce((a, w) => a + (w ?? S), 0) : TR)
   const right = (ci: number) => x0(ci) + wide(per[ci])
   // The row (i) is not needed yet: a line keeps its x.
@@ -312,7 +312,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
       if (Math.min(...ys) < bottom && Math.max(...ys) > top) m = Math.max(m, right(k.ci))
     }
     // Written only when it changes: --track sits on <main>, and any write there restyles every row.
-    if (mainRef.current.style.getPropertyValue('--track') !== m + 34 + 'px') mainRef.current.style.setProperty('--track', m + 34 + 'px')
+    if (mainRef.current.style.getPropertyValue('--track') !== m + 34 * Z + 'px') mainRef.current.style.setProperty('--track', m + 34 * Z + 'px')
   }
   // Not on every render: the lines' fan-out (t) never moves their right edge, and measuring each of its frames
   // forced a layout of the whole list.
@@ -330,7 +330,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
   const down = (e: PointerEvent<SVGPathElement>, ci: number) => {
     e.currentTarget.setPointerCapture(e.pointerId)
     const y = e.clientY - svgBox().top
-    dr.current = { ci, y0: y, y1: y, sy: y, moved: false }
+    dr.current = { ci, y0: y, y1: y, sy: y, moved: false, x0: e.pointerType === 'touch' ? e.clientX : undefined }
     setDrawing(true)
   }
   const move = (e: PointerEvent<SVGSVGElement>) => {
@@ -338,12 +338,15 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
     if (!d) return
     d.y1 = e.clientY - svgBox().top
     d.moved ||= Math.abs(d.y1 - d.y0) > 6
+    // A finger on a line taps it (opens the path); moving, it scrolls or swipes, and draws nothing.
+    if (d.x0 != null && (d.moved || Math.abs(e.clientX - d.x0) > 10)) { dr.current = null; setDrawing(false) }
   }
-  const up = () => {
+  const up = (e?: { type: string }) => {
     const d = dr.current
     if (!d) return
     dr.current = null
     setDrawing(false)
+    if (e?.type === 'pointercancel') return
     const c = cols[d.ci]
     if (d.moved) {
       const to = dateAt(Math.min(d.y0, d.y1))
@@ -383,7 +386,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
           {UNITS.slice(Math.max(1, UNITS.indexOf(cfg.dividers))).map(u => <span key={u}><i className={u} />new {u}</span>)}
         </p>
       )}
-      <p className="level" aria-live="polite">{LEVELS.map((l, k) => <span key={l} aria-current={k === detail || undefined}>{l}</span>)}</p>
+      <Levels detail={detail} pick={d => d !== detail && more(d, center())} />
     </main>
   )
 }
