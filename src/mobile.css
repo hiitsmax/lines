@@ -100,7 +100,10 @@
   .bullets li button { padding: 12px 0; }
   .nhead .arch-link { min-height: 44px; }
   .tiles { columns: 1; }
-  .tile .acts, .tile .pin { opacity: 1; translate: 0 0; }
+  /* A tile's tools live in the open note (a tap opens it); only the pin stays on the tile. */
+  .tile { padding-bottom: 18px; }
+  .tile .acts { display: none; }
+  .tile .pin { opacity: 1; }
   .sheet-note { width: 100vw; max-width: 100vw; max-height: 92dvh; margin: auto 0 0; }
   .attached { width: 100vw; max-width: 100vw; }
   .mention { width: min(340px, calc(100vw - 24px)); }
