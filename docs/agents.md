@@ -90,8 +90,8 @@ on your machine opens an outbound connection, and nothing on your machine listen
    dot's identity name.
 4. **Events to the dot.** The server sends every change as an MCP event (`app.message.created`,
    channel `lines`) through [dots-bridge](https://github.com/uezo/dots-bridge), configured in
-   `~/.config/lines/bridge.toml`. With the dots-bridge plugin connected in ChatGPT, ask the dot to
-   subscribe to `app.message.created` on channel `lines`. Each event lists the changes in words; the dot
+   `~/.config/lines/bridge.toml`. The Lines plugin itself carries the event tools: ask the dot to
+   subscribe to `app.message.created` on channel `lines` of this plugin. Each event lists the changes in words; the dot
    closes it with `reply_to_app`. Its own changes are never sent back to it. The server renews the
    subscription before it expires.
 
