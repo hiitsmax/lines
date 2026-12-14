@@ -84,7 +84,7 @@ each agent reads its key from its own environment variable (`LINES_CLAUDE_CODE_K
 
 - **Claude Code:** `/plugin marketplace add hiitsmax/lines`, then `/plugin install lines@lines`.
 - **Codex:** `codex plugin marketplace add hiitsmax/lines`, then `codex plugin add lines@lines`.
-- **ChatGPT and its agent:** through an OpenAI Secure MCP Tunnel that exposes only `/mcp`, and MCP
+- **ChatGPT and its agent:** the plugin in `plugins/chatgpt/`, over an OpenAI Secure MCP Tunnel that exposes only `/mcp`, and MCP
   events through dots-bridge.
 
 Keys, identities and every step: [docs/agents.md](docs/agents.md).
@@ -106,7 +106,7 @@ Keys, identities and every step: [docs/agents.md](docs/agents.md).
 | `src/data.ts` | The fictional demo life. |
 | `server/lines_server.py` | Local API for the app and MCP server for agents. |
 | `server/store.py` | SQLite store: documents, audit, identities and keys. |
-| `plugins/` | The Claude Code and Codex plugins (marketplaces in `.claude-plugin/` and `.agents/plugins/`). |
+| `plugins/` | The Claude Code, Codex and ChatGPT plugins (marketplaces in `.claude-plugin/` and `.agents/plugins/`). |
 | `docs/` | Product and design notes, and [agents.md](docs/agents.md). |
 | `scripts/check.mjs` | A few asserts on the model: `npm test`. `npm run typecheck` runs TypeScript. |
 

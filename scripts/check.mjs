@@ -41,6 +41,6 @@ for (const route of [['vita'], ['vita', 'persone'], ['vita', 'altrove']]) {
 console.log('ok moments in the lines', buildView(['vita'], 'g').rows.length - 1, '<', buildView(['vita'], 'e').rows.length - 1)
 const { readFileSync } = await import('node:fs')
 const guide = readFileSync(new URL('../server/GUIDE.md', import.meta.url), 'utf8')
-for (const agent of ['claude-code', 'codex'])
+for (const agent of ['claude-code', 'codex', 'chatgpt'])
   assert.equal(readFileSync(new URL(`../plugins/${agent}/skills/lines/SKILL.md`, import.meta.url), 'utf8').split('\n---\n\n')[1], guide, `${agent} skill = server/GUIDE.md`)
 console.log('ok plugin skills match the guide')

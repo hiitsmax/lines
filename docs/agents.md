@@ -85,10 +85,21 @@ on your machine opens an outbound connection, and nothing on your machine listen
 
    `connect` rewrites the runtime profile, so set these variables every time you connect (a small script
    that sources an env file works well).
-3. **Plugin in ChatGPT.** In ChatGPT, open Settings › Plugins (Connectors), create a plugin from the tunnel,
-   choose **No authentication**, and connect it. Ask ChatGPT to call `whoami`: it must answer with the
-   dot's identity name.
-4. **Events to the dot.** The server sends every change as an MCP event (`app.message.created`,
+3. **MCP app.** In ChatGPT, open **Plugins › Add › Add a custom MCP server**, pick your tunnel, choose
+   **No authentication**, and connect it. This app is only the connection.
+4. **Plugin.** The plugin wraps that app with the Lines skill, the name and the icon
+   ([`plugins/chatgpt/`](../plugins/chatgpt), Agent Plugins 1.0 format). Find your app's id (`asdk_app_…`)
+   in its page under Settings › Plugins, write it in `.app.json` next to `plugin.json`, then zip the folder:
+
+   ```bash
+   cd plugins/chatgpt
+   printf '{ "apps": { "lines": { "id": "asdk_app_YOUR_APP_ID" } } }\n' > .app.json
+   zip -r ../../lines-chatgpt.zip . && rm .app.json
+   ```
+
+   Upload it with **Plugins › Add › Upload plugin archive**, then **Install plugin**. In the dot's chat,
+   type `@Lines` and ask it to call `whoami`: it must answer with the dot's identity name.
+5. **Events to the dot.** The server sends every change as an MCP event (`app.message.created`,
    channel `lines`) through [dots-bridge](https://github.com/uezo/dots-bridge), configured in
    `~/.config/lines/bridge.toml`. The Lines plugin itself carries the event tools: ask the dot to
    subscribe to `app.message.created` on channel `lines` of this plugin. Each event lists the changes in words; the dot
