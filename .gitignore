@@ -4,3 +4,9 @@ dist/
 .DS_Store
 data/
 server/__pycache__/
+
+*.env
+.env*
+relay/.run/
+phone/build/
+phone/dist/

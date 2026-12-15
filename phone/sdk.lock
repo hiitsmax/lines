@@ -1,0 +1,5 @@
+# The s40homebrew SDK checkout that phone/build.sh was built and tested with (S40_HOME = its "homebrew" directory).
+repo=https://github.com/s40homebrew/s40.git
+commit=68c74ebd744364e58a2aa3cbfe8efaf34efe74f2
+# Built with a clean `git archive` of this commit: the jar is byte-identical to the one built from the
+# author's modified checkout, so phone/ needs no SDK patches (only tools/ and the JDK 8 setup are used).
