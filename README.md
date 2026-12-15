@@ -89,6 +89,37 @@ each agent reads its key from its own environment variable (`LINES_CLAUDE_CODE_K
 
 Keys, identities and every step: [docs/agents.md](docs/agents.md).
 
+## Lines on a Nokia 301
+
+A small read-only app (`phone/`, Java ME, CLDC 1.1) shows your timeline on a Nokia 301 (RM-840): the home with your paths side by side, the four levels of detail, a path, an event. A relay (`relay/`, Node) serves it your timeline from the local store.
+
+| Home | A path | An event |
+| --- | --- | --- |
+| ![Home](phone/preview/2-home-big.png) | ![A path](phone/preview/4-persone.png) | ![An event](phone/preview/5-event.png) |
+
+(Previews are rendered on the host from the fictional demo.)
+
+**Build.** You need a [s40homebrew](https://github.com/s40homebrew/s40) checkout set up with its `tools/setup.py` (JDK 8 and the J2ME tools). `phone/sdk.lock` names the commit it was built with; no patches are needed.
+
+```bash
+S40_HOME=/path/to/s40/homebrew phone/build.sh     # the jar: $S40_HOME/dist/lines_mini/LinesMini.jar
+S40_HOME=/path/to/s40/homebrew phone/tests/check.sh
+```
+
+`build.sh` puts the relay URL and token from `~/.config/lines/phone.env` (or `$LINES_ENV`) into the jar's manifest. Without that file the app builds with no sync. Treat the jar like a password: it holds the token.
+
+**Relay.** It reads the store `data/path.db` (or `$LINES_DB`) read only, and answers `GET /lines` with `Authorization: Bearer <token>` on 127.0.0.1:8775.
+
+```bash
+relay/start.sh        # relay, then a Cloudflare quick tunnel (needs cloudflared) once /health answers
+relay/stop.sh
+npm test              # includes the export and the relay's auth
+```
+
+The first start makes `~/.config/lines/relay.env` (mode 600) with a random `LINES_TOKEN`, and writes the tunnel URL as `LINES_URL`. Copy that file to `~/.config/lines/phone.env` (start.sh keeps its URL current once it exists), and rebuild the jar after a new URL.
+
+**Phone setup.** Copy the jar to the phone and open it to install it, then start Lines. Sync is in the menu (key 3), at start, and every 15 minutes in the background. To skip the permission prompts the app sets network and card access to "always" for its own run only (`phone/src/LinesSec.java`, the SDK's security-patch method). The addresses it patches are those of RM-840 firmware 02.51.
+
 ## Code map
 
 | Where | What |
@@ -102,6 +133,8 @@ Keys, identities and every step: [docs/agents.md](docs/agents.md).
 | `src/lib/` | Small shared helpers: date labels, ids. |
 | `src/notes.tsx` | The notes page. |
 | `src/paging.ts` | Sideways swipe between pages. |
+| `phone/` | The Nokia 301 app (Java ME), its host tests and `vendor/` (SDK sources it builds with). |
+| `relay/` | The phone's relay and export (TypeScript, Node type stripping): `db.ts`, `transform.ts`, `tsv.ts`, `export.ts`, `relay.ts`. |
 | `src/storage.ts` | Sync with the server, sending only what changed (or the in-memory demo). |
 | `src/data.ts` | The fictional demo life. |
 | `server/lines_server.py` | Local API for the app and MCP server for agents. |
