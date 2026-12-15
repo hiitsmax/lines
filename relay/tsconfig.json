@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["vite/client", "node", "react"] },
+  "include": ["../relay", "../src/model.ts", "../src/data.ts"]
+}

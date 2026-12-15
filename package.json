@@ -8,8 +8,9 @@
     "dev": "vite",
     "build": "vite build",
     "server": "python3 server/lines_server.py",
-    "test": "node scripts/check.mjs",
-    "typecheck": "tsc --noEmit"
+    "test": "node scripts/check.mjs && node relay/check.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p relay",
+    "relay": "node relay/relay.ts"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
@@ -23,6 +24,7 @@
     "wheel-gestures": "^2.3.0"
   },
   "devDependencies": {
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
