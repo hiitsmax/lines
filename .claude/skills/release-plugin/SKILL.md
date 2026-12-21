@@ -69,9 +69,17 @@ mkdir -p dist && rm -f dist/lines-chatgpt.zip
 rm plugins/chatgpt/.app.json
 ```
 
-`dist/` is not in git. Upload `dist/lines-chatgpt.zip` in ChatGPT: **Plugins › Add › Upload plugin archive**,
-then **Install plugin**. The upload changes the user's ChatGPT account: ask first, or give the zip to the
-user. Check: in the dot's chat, `@Lines` and ask it to call `whoami`. After the upload, Codex shows the new
+`dist/` is not in git. The upload changes the user's ChatGPT account: ask first, or give the zip to the user.
+Upload `dist/lines-chatgpt.zip` in ChatGPT (the browser pane is signed in):
+
+- **Lines is already there** (the usual case): `chatgpt.com/plugins`, search "Lines", **⋯ › Impostazioni ›
+  Visualizza dettagli**, then **⋯ › Modifica**, then **⋯ › Carica nuova versione**, and set the zip on its
+  file input (`find` with `type="file"`, then `file_upload`). It says "Nuova versione caricata": nothing
+  else to publish. **Plugins › Add › Upload plugin archive** refuses it ("Esiste già un plugin denominato
+  `lines`"). Never use **Elimina plugin** for this.
+- **First time:** **Plugins › Aggiungi › Carica l'archivio del plugin**, then **Install plugin**.
+
+Check that the plugin page shows the new **Versione** and that the app "Path" is still **Connessa**. Check: in the dot's chat, `@Lines` and ask it to call `whoami`. After the upload, Codex shows the new
 version under `created-by-me-remote`.
 
 The tunnel (ChatGPT → 8772) and the identities are in `docs/agents.md`. A release does not change them.
