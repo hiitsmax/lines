@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Lines.app's icon on the macOS grid: an 824 px plate in a 1024 canvas, with its shadow.
+       A piece of the map: three paths come in from the top and meet; one goes on. -->
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#262a30"/>
+      <stop offset="1" stop-color="#0c0e10"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.18"/>
+      <stop offset="0.4" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity="0.35"/>
+    </filter>
+    <filter id="grain" color-interpolation-filters="sRGB"><feTurbulence type="fractalNoise" baseFrequency="0.9" seed="4"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.05 0"/></filter>
+    <clipPath id="in"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" filter="url(#shadow)"/>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#plate)"/>
+  <g clip-path="url(#in)">
+    <rect x="100" y="100" width="824" height="824" filter="url(#grain)"/>
+    <g fill="none" stroke-width="58" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M330 60V964" stroke="#f2eee6"/>
+      <path d="M512 60V660H452L330 782" stroke="#8edba8"/>
+      <path d="M694 60V478H634L512 600" stroke="#83bafb"/>
+    </g>
+    <g fill="#16191c" stroke-width="24">
+      <circle cx="330" cy="782" r="42" stroke="#8edba8"/>
+      <circle cx="512" cy="600" r="42" stroke="#83bafb"/>
+    </g>
+  </g>
+  <rect x="101" y="101" width="822" height="822" rx="185" fill="none" stroke="url(#rim)" stroke-width="2"/>
+</svg>

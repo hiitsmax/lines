@@ -1,7 +1,8 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { count, eventi, long, mindOf, span } from '../lib/format.ts'
-import { branches, HORIZON, pathTo, score, TODAY } from '../model.ts'
-import type { LifeEvent, Prefs, TimeCfg } from '../types.ts'
+import { branches, HORIZON, pathTo, rhythm, score, TODAY } from '../model.ts'
+import { reader } from '../storage.ts'
+import type { LifeEvent, Period, Prefs, TimeCfg } from '../types.ts'
 import { center, type Anchor } from './anchor.ts'
 import { Inset, type Nb } from './Inset.tsx'
 import { Hint, Pips } from './parts.tsx'
@@ -33,12 +34,16 @@ export interface RowsView {
   prefs: Prefs
   setPrefs: Dispatch<SetStateAction<Prefs>>
   nb: Nb
+  mine: Period[]
 }
 
+// The small line above a title: the period the event belongs to, then in italic when it happens (its rhythm, its time).
+export const kickOf = (e: LifeEvent | undefined, mine: Period[]) =>
+  [e?.period != null && mine.find(p => String(p.id) === String(e.period))?.name, e && rhythm(e)] as const
 // The list beside the lines: a row per stop, newest first, with the room under each (its empty days, its ruler).
 export function drawRows(v: RowsView) {
   const { desc, ai, off, cfg, space, route, go, setLit, pin, at, hover, gaps, shut, pinned, setHeld, setPin, enter, leave,
-    editEvent, insetRef, hidesOf, prefs, setPrefs, nb } = v
+    editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine } = v
   let lastYear: string | null = null
   return (<ol className="line">
     {desc.flatMap((r, i) => {
@@ -82,34 +87,39 @@ export function drawRows(v: RowsView) {
       const b = desc[i + 1]
       // A second event on the day of the row above gives no date again: one day, one number.
       const sameDay = i && !desc[i - 1].oggi && desc[i - 1].date === r.end && r.date === r.end && !(r.events.length === 1 && r.top.end)
+      const end = r.events.length === 1 && r.top.end ? r.top.end : r.end
+      const month = lane && r.date.slice(0, 7) === end.slice(0, 7) ? MON[+end.slice(5, 7) - 1] : null
+      const [kick, when] = kickOf(r.top, mine)
       const ago = (cfg.elapsed || cfg.empty === 'text') && b && !b.oggi && r.date !== HORIZON ? since(r.date, b.end) : null
       return [(
         <li key={r.top.id} data-i={i} data-k={i} data-id={r.top.id} data-date={r.date} data-end={r.end} style={style}
           className={`item${r.future ? ' future' : ''}${mindOf(r) ? ' mind' : ''}${score(r.top) >= 4 ? ' big' : ''}${pin === i ? ' pinned' : ''}${at === i ? ' open' : ''}`}>
           {tick}{mon}
           {cfg.dividers === 'day' && (cfg.empty === 'calendar' || cfg.empty === 'compressed') && !sameDay && r.end !== HORIZON && <i className="tick day mid" aria-hidden="true" />}
-          <span className="when">{newYear && <b>{y}</b>}{!sameDay && wk(dayN(r.end))}{!sameDay && span(r.date, r.events.length === 1 && r.top.end ? r.top.end : r.end, short)}</span>
+          <span className="when">{newYear && <b>{y}</b>}{!sameDay && wk(dayN(r.end))}{!sameDay && <span className="when-date">{month && <span className="row-month">{month} </span>}{span(r.date, end, short)}</span>}</span>
           {ago && <small className="since" title="Since the event before">{ago}</small>}
           <span />
-          <Pips lines={lines} lit={setLit} go={(r, a) => r.join('/') !== route.join('/') && go(r, a)} />
+          <Pips lines={lines} again={!!r.top.repeat?.length} lit={setLit} go={(r, a) => r.join('/') !== route.join('/') && go(r, a)} />
           {pin === i ? (
             // Open, the title is a field: type to rename the event.
             <span className="name editing">
-              <input className="title-edit" autoFocus value={r.top.title} aria-label="Event title"
+              {(kick || when) && <small className="kick">{kick}{kick && when && ' · '}{when && <i>{when}</i>}</small>}
+              {reader ? <span className="title">{r.top.title}</span> : <input className="title-edit" autoFocus value={r.top.title} aria-label="Event title"
                 onChange={e => editEvent(r.top.id, { title: e.target.value })}
-                onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+                onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />}
             </span>
           ) : (
             <button className="name" onClick={() => { pinned.current = r.top.id; setHeld({ id: r.top.id, lines: r.top.lines }); setPin(i) }}
               onPointerEnter={e => e.pointerType !== 'touch' && enter(i)} onPointerLeave={leave}
               aria-label={`${span(r.date, r.end)} ${y}, ${r.top.title}, ${eventi(r.events.length)}`} title={r.top.title}>
+              {(kick || when) && <small className="kick">{kick}{kick && when && ' · '}{when && <i>{when}</i>}</small>}
               <span className="title">{r.top.title}</span>
               <Hint lines={lines} n={count(r)} />
             </button>
           )}
           {(pin === i || (shut.current === i && hover !== i && gaps[i] > 1)) && (
             <div className="inset" style={{ '--h': `${gaps[i] ?? 0}px` }}>
-              <Inset r={r} innerRef={insetRef} hides={hidesOf(r.top)} prefs={prefs} setPrefs={setPrefs} editEvent={editEvent} nb={nb} enter={id => go(pathTo(id), center())} />
+              <Inset r={r} mine={mine} innerRef={insetRef} hides={hidesOf(r.top)} prefs={prefs} setPrefs={setPrefs} editEvent={editEvent} nb={nb} enter={id => go(pathTo(id), center())} />
             </div>
           )}
         </li>

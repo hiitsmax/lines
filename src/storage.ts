@@ -2,7 +2,8 @@
 // it. The app reads them once at start (hydrate, before App loads), keeps a copy here, and write() sends
 // only the leaves that changed. When an agent changes something, the page reloads at the next quiet moment.
 const H = { 'x-path': '1' }
-// The documents (paths, events, periods, prefs, todos, notes, font) are plain JSON: their shapes are in types.ts.
+export const reader = import.meta.env?.MODE === 'reader'
+// The documents (paths, events, periods, prefs, notes, font) are plain JSON: their shapes are in types.ts.
 let docs: Record<string, any> = {}
 const base: Record<string, any> = {}, timers: Record<string, ReturnType<typeof setTimeout> | null> = {}, busy: Record<string, boolean> = {}
 let seen = 0
@@ -24,6 +25,7 @@ export function diff(a: unknown, b: unknown, path: string[] = []): Change[] {
 
 export const read = <T,>(k: string, init?: T): T => docs[k] ?? init
 export function write(k: string, v: unknown) {
+  if (reader) return
   docs[k] = clone(v)
   if (mode === 'demo') return // the static demo keeps changes in memory only
   clearTimeout(timers[k]!)
@@ -75,7 +77,7 @@ async function poll() {
 // This browser's old data (before the server), sent once: the server keeps them in a file and takes the settings.
 function legacy() {
   const out: Record<string, unknown> = {}
-  for (const k of ['paths', 'events', 'periods', 'prefs', 'todos', 'notes']) {
+  for (const k of ['paths', 'events', 'periods', 'prefs', 'notes']) {
     try { const v = JSON.parse(localStorage.getItem(k)!); if (v != null) out[k] = v } catch { /* not JSON */ }
   }
   if (localStorage.getItem('font-id')) out.font = localStorage.getItem('font-id')
@@ -87,14 +89,14 @@ export async function demo() {
   const d = await import('./data.ts')
   const events = Object.fromEntries(d.EVENTS.map(({ id, ...e }) => [String(id), e]))
   docs = { paths: { added: d.LINES.filter(l => l.id !== 'vita'), edit: {}, removed: [] }, events,
-    periods: d.PERIODS, todos: d.TODOS, notes: d.NOTES }
+    periods: d.PERIODS, notes: d.NOTES }
   mode = 'demo'
   fixedToday = d.TODAY
 }
 
 export async function hydrate() {
-  if (import.meta.env.MODE === 'demo') return demo()
-  if (!localStorage.getItem('path:imported')) {
+  if (import.meta.env?.MODE === 'demo') return demo()
+  if (!reader && !localStorage.getItem('path:imported')) {
     const old = legacy()
     if (old) {
       const r = await fetch('/api/import', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: json({ docs: old }) })
@@ -114,7 +116,7 @@ export async function hydrate() {
 }
 
 // Settings › Identities and Activity talk to the same server.
-export const api = (path: string, body?: unknown): Promise<any> => mode === 'demo' ? Promise.reject(new Error('not in the static demo: run the server'))
+export const api = (path: string, body?: unknown): Promise<any> => reader ? Promise.reject(new Error('Sola lettura')) : mode === 'demo' ? Promise.reject(new Error('not in the static demo: run the server'))
   : fetch('/api/' + path, body === undefined ? { headers: H }
   : { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: json(body) })
   .then(async r => { const v = await r.json(); if (!r.ok) throw new Error(v.error ?? r.status); return v })

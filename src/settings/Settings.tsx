@@ -1,7 +1,8 @@
-import type { Dispatch, SetStateAction } from 'react'
+import { useState, type Dispatch, type SetStateAction } from 'react'
 import { eventi } from '../lib/format.ts'
 import { uid } from '../lib/util.ts'
-import { byId, EVENTS, isClosed, KINDS, LINES } from '../model.ts'
+import { byId, EVENTS, isClosed, KINDS, LINES, pathTo } from '../model.ts'
+import { readDeviceView, saveDeviceView, type DeviceView } from '../pages/device-view.ts'
 import { ORDER } from '../pages/pages.ts'
 import { EMPTY, timeOf } from '../timeline/time.ts'
 import type { PathsCfg, Prefs, Slot } from '../types.ts'
@@ -27,6 +28,54 @@ interface SettingsProps {
   setPrefs: Dispatch<SetStateAction<Prefs>>
   editPaths: (f: (c: PathsCfg) => PathsCfg) => void
 }
+function OpeningView() {
+  const [value, setValue] = useState(readDeviceView)
+  const [saved, setSaved] = useState(true)
+  const set = (patch: Partial<DeviceView>) => {
+    const next = { ...value, ...patch }
+    setValue(next)
+    setSaved(saveDeviceView(next))
+  }
+  return (
+    <section>
+      <h3>Default view</h3>
+      <div>
+        <p className="note">Applies next time you open Lines. Saved only in this browser or installed app.</p>
+        <div className="device-view">
+          <label>Open to
+            <select value={['home', ...ORDER].includes(value.view) || byId[value.view] ? value.view : 'home'}
+              onChange={e => set({ view: e.target.value })}>
+              <option value="home">Home</option>
+              <option value="notes">Notes</option>
+              <optgroup label="Paths">
+                {LINES.filter(l => l.id !== 'vita').map(l => <option key={l.id} value={l.id}>{pathTo(l.id).slice(1).map(id => byId[id].name).join(' › ')}</option>)}
+              </optgroup>
+            </select>
+          </label>
+          <label>Timeline detail
+            <select value={value.level ?? ''} onChange={e => set({ level: e.target.value === '' ? null : +e.target.value })}>
+              <option value="">Follow schedule</option>
+              {LEVELS.map((l, d) => <option key={l} value={d}>{l}</option>)}
+            </select>
+          </label>
+        </div>
+        {!saved && <p role="status">This browser did not save your preference.</p>}
+      </div>
+    </section>
+  )
+}
+
+export function SettingsPage({ open, children }: {open: boolean; children?: React.ReactNode}) {
+  return (
+    <>
+      <p className="ghost page-ghost left s" style={{ '--x': 'calc(-1 * var(--xs, 100vw))', '--at': -1 }} aria-hidden="true">settings</p>
+      <section className="page settings" style={{ '--at': -1 }} aria-label="settings" aria-hidden={!open} inert={!open}>
+        <OpeningView />
+        {children}
+      </section>
+    </>
+  )
+}
 export function Settings({ open, font, setFont, prefs, setPrefs, editPaths }: SettingsProps) {
   const edit = (id: string, v: object) => editPaths(c => ({ ...c, edit: { ...c.edit, [id]: { ...c.edit?.[id], ...v } } }))
   const add = (parent: string) => editPaths(c => ({ ...c, added: [...(c.added ?? []), { id: 'u' + String(uid()).replace('.', ''), parent, name: 'New path', ...(parent === 'vita' ? { color: '#9AA0A6', emoji: '✨' } : {}) }] }))
@@ -42,9 +91,7 @@ export function Settings({ open, font, setFont, prefs, setPrefs, editPaths }: Se
   const slots = [...slotsOf(prefs)].sort((a, b) => a.at.localeCompare(b.at)), now = slotNow(slots)
   const setSlots = (f: (ss: Slot[]) => Slot[]) => setPrefs(p => ({ ...p, open: f(slotsOf(p)) }))
   return (
-    <>
-      <p className="ghost page-ghost left s" style={{ '--x': 'calc(-1 * var(--xs, 100vw))' }} aria-hidden="true">settings</p>
-      <section className="page settings" style={{ '--at': -1 }} aria-label="settings" aria-hidden={!open} inert={!open}>
+    <SettingsPage open={open}>
         <section>
           <div>
             <h3>Paths</h3>
@@ -140,18 +187,9 @@ export function Settings({ open, font, setFont, prefs, setPrefs, editPaths }: Se
         <section>
           <h3>Pages</h3>
           <div>
-            <p className="note">Left to right, as you swipe. The pages right of the line can change places.</p>
+            <p className="note">Left to right, as you swipe.</p>
             <ol className="order">
-              {['manifesto', 'settings', 'home', ...ORDER].map((n, k) => {
-                const i = k - 3, move = (d: number) => setPrefs(p => { const o = [...ORDER]; [o[i], o[i + d]] = [o[i + d], o[i]]; return { ...p, order: o } })
-                return (
-                  <li key={n} className={i < 0 ? 'fixed' : undefined}>
-                    {i >= 0 && <button disabled={i === 0} aria-label={`Move ${n} left`} onClick={() => move(-1)}>‹</button>}
-                    <span>{n}</span>
-                    {i >= 0 && <button disabled={i === ORDER.length - 1} aria-label={`Move ${n} right`} onClick={() => move(1)}>›</button>}
-                  </li>
-                )
-              })}
+              {['manifesto', 'settings', 'home', ...ORDER].map(n => <li key={n} className="fixed"><span>{n}</span></li>)}
             </ol>
           </div>
         </section>
@@ -164,7 +202,6 @@ export function Settings({ open, font, setFont, prefs, setPrefs, editPaths }: Se
             ))}
           </div>
         </section>
-      </section>
-    </>
+    </SettingsPage>
   )
 }

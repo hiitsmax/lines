@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { read, write } from './storage.ts'
+import { read, reader, write } from './storage.ts'
 import type { Note } from './types.ts'
 
 // ---- Notes: Keep's model on Metro tiles. A note is a title and a bit of rich text (lists, checklists, headings,
@@ -20,7 +20,28 @@ const when = (at: number) => {
 // Metro's flat colours; none is the dark tile.
 const COLORS = ['', '#a4262c', '#ca5010', '#8e8cd8', '#038387', '#0063b1', '#5c2e91', '#c30052', '#498205', '#7e735f']
 // Layout changes (a note pinned, archived, deleted, filtered) glide; without View Transitions they just happen.
-const vt = (f: () => void) => (document.startViewTransition ? document.startViewTransition(() => flushSync(f)) : f())
+// Only the shown panel's tiles are named: a note that leaves it (archived, unarchived) fades where it was, not across the screen.
+// A tile that only shifts up or down its column glides; one the columns rebalance into another column would fly
+// across the others, so it fades out where it was and in where it lands (keep: the note acted on still flies).
+const vtName = (id: number) => 'n' + String(id).replace('.', '_')
+const vt = (f: () => void, keep?: number) => {
+  if (!document.startViewTransition) return f()
+  // A transition cut short by the next one can leave its marks: the name is the part before the trailing _.
+  const tiles = () => [...document.querySelectorAll<HTMLElement>('.tile')].filter(t => t.style.viewTransitionName)
+  const name = (t: HTMLElement) => t.style.viewTransitionName.replace(/_+$/, '')
+  const was = new Map(tiles().map(t => [name(t), t.getBoundingClientRect().left]))
+  const moved: [HTMLElement, string][] = []
+  document.startViewTransition(() => {
+    flushSync(f)
+    for (const t of tiles()) {
+      const n = name(t), x = was.get(n)
+      t.style.viewTransitionName = n
+      if (n === (keep && vtName(keep)) || x == null || Math.abs(x - t.getBoundingClientRect().left) < 2) continue
+      t.style.viewTransitionName = n + '_'
+      moved.push([t, n])
+    }
+  }).finished.finally(() => { for (const [t, n] of moved) if (t.style.viewTransitionName.startsWith(n)) t.style.viewTransitionName = n })
+}
 
 export function useNotes() {
   const [notes, setNotes] = useState<Note[]>(() => {
@@ -46,8 +67,16 @@ export function useNotes() {
     edit: (id: number, v: Partial<Note>) => map(id, n => ({ ...n, ...v, at: Date.now() })),
     add: (v: Partial<Note> = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
     copy: (n: Note) => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now() }, ...ns])),
-    pin: (id: number) => vt(() => map(id, n => ({ ...n, pin: !n.pin }))),
+    pin: (id: number) => vt(() => map(id, n => ({ ...n, pin: !n.pin })), id),
     archive: (id: number, a: boolean) => { tell(a ? 'Note archived' : 'Note unarchived'); vt(() => map(id, n => ({ ...n, arch: a, pin: false }))) },
+    // Dragged onto another note: it takes that note's place (and its pinned or not), the rest make room.
+    move: (id: number, to: number) => vt(() => setNotes(ns => {
+      const m = ns.find(n => n.id === id), t = ns.find(n => n.id === to)
+      if (!m || !t || m === t) return ns
+      const rest = ns.filter(n => n !== m)
+      rest.splice(ns.indexOf(t), 0, { ...m, pin: t.pin })
+      return rest
+    })),
     drop: (id: number) => { tell('Note deleted'); vt(() => setNotes(ns => ns.filter(n => n.id !== id))) },
     undo: () => { const s = snap.current; setToast(null); vt(() => setNotes(s!)) },
     // A note left empty (a link alone is empty) is not kept.
@@ -136,6 +165,21 @@ function Editor({ html, set, refs, edRef, autoFocus }: { html: string; set: (htm
     save()
   }
   const onKeyDown = (e: React.KeyboardEvent) => {
+    // Tab nests a list item under the one above, Shift+Tab moves it back out. A checklist stays a checklist.
+    if (e.key === 'Tab' && !(q && found.length)) {
+      const li = blockOf(getSelection()!.anchorNode!)?.closest('li')
+      if (!li) return
+      e.preventDefault()
+      const check = li.parentElement!.classList.contains('check')
+      document.execCommand(e.shiftKey ? 'outdent' : 'indent')
+      const s = getSelection()!, [n, o] = [s.anchorNode!, s.anchorOffset], at = blockOf(n)
+      if (check) at.closest('ul')?.classList.add('check')
+      // WebKit wraps the moved text in a span with its computed colour; drop it so the note's colour still applies.
+      for (const sp of at.closest('li')?.querySelectorAll('span[style]:not(.ref)') ?? []) sp.replaceWith(...sp.childNodes)
+      if (n.isConnected) s.collapse(n, o)
+      save()
+      return
+    }
     if (!q || !found.length) return
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
@@ -146,7 +190,7 @@ function Editor({ html, set, refs, edRef, autoFocus }: { html: string; set: (htm
   }
   const onClick = (e: React.MouseEvent) => {
     const li = (e.target as Element).closest('ul.check > li')
-    if (li && e.clientX - li.getBoundingClientRect().left < 2) { li.classList.toggle('done'); save() }
+    if (!reader && li && e.clientX - li.getBoundingClientRect().left < 2) { li.classList.toggle('done'); save() }
   }
 
   return (
@@ -221,8 +265,11 @@ function Actions({ n, api, after = () => {} }: { n: Note; api: NotesApi; after?:
   )
 }
 
+// The note being dragged; only one at a time.
+let dragged: number | null = null
+
 // A tile: the note as you read it. Checkboxes, tags and chips answer right on the tile; the rest opens it.
-// Pressed, it tilts toward the finger, like a Metro tile.
+// Pressed, it tilts toward the finger, like a Metro tile. Held and moved, it drags (not its text) to a new place.
 function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; open: (id: number) => void; onRef: (r: string) => void; onTag?: (t: string) => void; named?: boolean }) {
   const press = (e: React.PointerEvent<HTMLElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
@@ -248,16 +295,22 @@ function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; o
   }
   return (
     <article className={`tile${n.pin ? ' pinned' : ''}`} tabIndex={0} aria-label={n.title || textOf(n.html).slice(0, 60)}
-      style={{ '--c': n.color || undefined, viewTransitionName: named ? 'n' + String(n.id).replace('.', '_') : undefined }}
+      style={{ '--c': n.color || undefined, viewTransitionName: named ? vtName(n.id) : undefined }}
       onPointerDown={press} onPointerUp={lift} onPointerLeave={lift} onClick={click}
+      draggable={!reader}
+      onDragStart={e => { dragged = n.id; e.currentTarget.classList.remove('press'); e.currentTarget.classList.add('drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.title || textOf(n.html).trim()) }}
+      onDragEnd={e => { dragged = null; e.currentTarget.classList.remove('drag') }}
+      onDragOver={e => { if (dragged != null && dragged !== n.id) { e.preventDefault(); e.currentTarget.classList.add('over') } }}
+      onDragLeave={e => e.currentTarget.classList.remove('over')}
+      onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove('over'); if (dragged != null) api.move(dragged, n.id) }}
       onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && open(n.id)}>
       {n.title && <h3>{n.title}</h3>}
       <div className="rt" dangerouslySetInnerHTML={{ __html: deco(n.html) }} />
-      {!n.arch && (
+      {!reader && !n.arch && (
         <button className="pin" aria-pressed={!!n.pin} title={n.pin ? 'Unpin' : 'Pin'} aria-label={n.pin ? 'Unpin' : 'Pin'}
           onClick={e => { e.stopPropagation(); api.pin(n.id) }}><Icon d={I.pin} /></button>
       )}
-      <Actions n={n} api={api} />
+      {!reader && <Actions n={n} api={api} />}
     </article>
   )
 }
@@ -271,15 +324,15 @@ function Sheet({ n, api, refs, onRef, close }: { n: Note; api: NotesApi; refs: R
     <dialog ref={d} className="sheet-note" style={{ '--c': n.color || undefined }}
       onClose={() => { api.tidy(n.id); close() }} onClick={e => e.target === d.current && shut()}>
       <div className="in">
-        <input className="nt" value={n.title} placeholder="Title" aria-label="Title" onChange={e => api.edit(n.id, { title: e.target.value })} />
-        <Editor html={n.html} set={html => api.edit(n.id, { html })} refs={refs} edRef={ed} autoFocus={!n.html || n.html.startsWith('<span class="ref"')} />
+        <input readOnly={reader} className="nt" value={n.title} placeholder="Title" aria-label="Title" onChange={e => api.edit(n.id, { title: e.target.value })} />
+        {reader ? <div className="rt" dangerouslySetInnerHTML={{ __html: deco(n.html) }} /> : <Editor html={n.html} set={html => api.edit(n.id, { html })} refs={refs} edRef={ed} autoFocus={!n.html || n.html.startsWith('<span class="ref"')} />}
         <p className="refs">{refsIn(n.html).map(r => refs.find(x => x.ref === r)).filter(Boolean).map(r => (
           <button key={r!.ref} className="ref" style={{ '--l': r!.color }} onClick={() => { shut(); onRef(r!.ref) }}>{r!.emoji} {r!.name} →</button>
         ))}</p>
       </div>
       <footer>
-        <Tools ed={ed} />
-        <Actions n={n} api={api} after={shut} />
+        {!reader && <Tools ed={ed} />}
+        {!reader && <Actions n={n} api={api} after={shut} />}
         <small>Edited {when(n.at)}</small>
         <button className="shut" onClick={shut}>Close</button>
       </footer>
@@ -288,8 +341,8 @@ function Sheet({ n, api, refs, onRef, close }: { n: Note; api: NotesApi; refs: R
 }
 
 // The page: the notes, and at the right a link to the archive. Opening the archive slides the whole board left,
-// the link riding to the left edge with a way back beside it. Taking a note is a sleeve, like the line's.
-export function NoteBoard({ api, refs, onRef, at, open }: { api: NotesApi; refs: Ref[]; onRef: (r: string) => void; at: number; open: boolean }) {
+// Taking a note (the + in the middle) and the archive (on the right) are in the app bar, through its slots.
+export function NoteBoard({ api, refs, onRef, slots, open }: { api: NotesApi; refs: Ref[]; onRef: (r: string) => void; slots: { act: HTMLElement | null; end: HTMLElement | null }; open: boolean }) {
   const [arch, setArch] = useState(false)
   const [tag, setTag] = useState<string | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
@@ -317,7 +370,7 @@ export function NoteBoard({ api, refs, onRef, at, open }: { api: NotesApi; refs:
           <section key={label || 'all'}>
             {both && <h4 className="group">{label}</h4>}
             <div className="tiles">
-              {ns.map(n => <Tile key={n.id} n={n} api={api} open={setOpenId} onRef={onRef} onTag={t => vt(() => setTag(t))} named={n.id !== openId} />)}
+              {ns.map(n => <Tile key={n.id} n={n} api={api} open={setOpenId} onRef={onRef} onTag={t => vt(() => setTag(t))} named={n.id !== openId && mine === arch} />)}
             </div>
           </section>
         ))}
@@ -327,21 +380,17 @@ export function NoteBoard({ api, refs, onRef, at, open }: { api: NotesApi; refs:
 
   return (
     <div className={`board${arch ? ' arch' : ''}`}>
-      <div className="nhead">
-        <button className="back" onClick={() => turn(false)} aria-label="Back to notes" tabIndex={arch ? 0 : -1}>←</button>
-        <button className="arch-link" onClick={() => turn(!arch)} aria-pressed={arch}>
-          Archive <small>{api.notes.filter(n => n.arch).length || ''}</small>
-        </button>
-      </div>
       <div className="track">
         {panel(false)}
         {panel(true)}
       </div>
       {sheet && <Sheet key={sheet.id} n={sheet} api={api} refs={refs} onRef={onRef} close={() => setOpenId(null)} />}
-      {createPortal(
-        <button className={`sleeve fab take${arch ? ' gone' : ''}`} style={{ '--at': at }} inert={!open || arch} onClick={() => setOpenId(api.add({ html: tag ? `#${tag}&nbsp;` : '' }))}>
-          <i aria-hidden="true">+</i> Take a note
-        </button>, document.body)}
+      {open && slots.end && createPortal(
+        <nav aria-label="Notes"><button onClick={() => turn(!arch)} aria-pressed={arch}>archive <small>{api.notes.filter(n => n.arch).length || ''}</small></button></nav>, slots.end)}
+      {!reader && open && !arch && slots.act && createPortal(
+        <button className="add" aria-label="Take a note" title="Take a note" onClick={() => setOpenId(api.add({ html: tag ? `#${tag}&nbsp;` : '' }))}>
+          <i aria-hidden="true" />
+        </button>, slots.act)}
     </div>
   )
 }
@@ -364,7 +413,7 @@ export function Attached({ it, api, refs, onRef }: { it: Ref; api: NotesApi; ref
         <dialog ref={d} className="attached" onClose={() => setList(false)} onClick={e => e.target === d.current && d.current.close()}>
           <header>
             <h3>Notes on <span className="ref" style={{ '--l': it.color }}>{it.emoji} {it.name}</span></h3>
-            <button className="t" onClick={() => setOpenId(api.add({ html: seed() }))}>+ Note</button>
+            {!reader && <button className="t" onClick={() => setOpenId(api.add({ html: seed() }))}>+ Note</button>}
             <button className="shut" onClick={() => d.current.close()}>Close</button>
           </header>
           {ns.length ? <div className="tiles">{ns.map(n => <Tile key={n.id} n={n} api={api} open={setOpenId} onRef={r => { d.current.close(); onRef(r) }} />)}</div>

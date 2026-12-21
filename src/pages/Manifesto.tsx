@@ -15,7 +15,7 @@ const CREDO: [string, [string, string, string][]][] = [
 export function Manifesto({ open }: { open: boolean }) {
   return (
     <>
-      <p className="ghost page-ghost left m" style={{ '--x': 'calc(-1 * var(--xm, 200vw))' }} aria-hidden="true">manifesto</p>
+      <p className="ghost page-ghost left m" style={{ '--x': 'calc(-1 * var(--xm, 200vw))', '--at': -2 }} aria-hidden="true">manifesto</p>
       <section className="page manifesto" style={{ '--at': -2 }} aria-label="manifesto" aria-hidden={!open} inert={!open}>
         {CREDO.map(([part, steps], j) => (
           <section key={part}>

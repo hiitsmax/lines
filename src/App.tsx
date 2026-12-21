@@ -4,16 +4,16 @@ import { calm, uid } from './lib/util.ts'
 import { byId, EVENTS, HORIZON, LINES, pathTo, setEvents, setPaths, TODAY } from './model.ts'
 import { NoteBoard, Toast, useNotes, type Ref } from './notes.tsx'
 import { Manifesto } from './pages/Manifesto.tsx'
-import { BOOT, FIRST, ORDER, PAGES, pageNames, RIGHT, setOrder } from './pages/pages.ts'
-import { PAN, rec, REC, RecBadge, setPanVar } from './pages/pan.tsx'
-import { Page, Todos } from './pages/Todos.tsx'
+import { BOOT, FIRST, ORDER, PAGES, pageNames } from './pages/pages.ts'
+import { Page, PAN, rec, REC, RecBadge, setPanVar } from './pages/pan.tsx'
 import { paging, type Pager } from './paging.ts'
 import { levelNow, slotsOf } from './settings/prefs.ts'
-import { Settings } from './settings/Settings.tsx'
+import { Settings, SettingsPage } from './settings/Settings.tsx'
 import { swipe } from './swipe.ts'
-import { read, write } from './storage.ts'
+import { read, reader, write } from './storage.ts'
 import { center, shot, type Anchor } from './timeline/anchor.ts'
 import { LineView } from './timeline/LineView.tsx'
+import { AppBar } from './timeline/parts.tsx'
 import { PeriodForm } from './timeline/PeriodForm.tsx'
 import type { LifeEvent, PathsCfg, Period, PeriodDraft, Prefs } from './types.ts'
 
@@ -38,19 +38,18 @@ export default function App() {
   const [rawRoute, setRoute] = useState(BOOT.route)
   const route = rawRoute.every(id => byId[id]) ? rawRoute : ['vita']
   const [prefs, setPrefs] = useState<Prefs>(() => read('prefs', { kinds: { 3: 1, 2: 2, 1: 3 }, over: {} }))
-  setOrder(prefs.order ?? RIGHT)
   useEffect(() => write('prefs', prefs), [prefs])
   // Detail per place: it opens at the level set for this hour of this day (a path at least at Main things).
   const [details, setDetails] = useState<Record<string, number>>({})
   const here = route.join('/')
   const start = levelNow(slotsOf(prefs))
-  const detail = details[here] ?? (route.length === 1 ? start : Math.max(1, start))
+  const detail = details[here] ?? BOOT.level ?? (route.length === 1 ? start : Math.max(1, start))
   const setDetail = (d: number) => setDetails(m => ({ ...m, [here]: d }))
   const [mine, setMine] = useState<Period[]>(() => read('periods', []))
   useEffect(() => write('periods', mine), [mine])
   const [editing, setEditing] = useState<PeriodDraft | null>(null)
-  const [side, setSide] = useState(0)
-  const sideRef = useRef(0)
+  const [side, setSide] = useState(BOOT.side)
+  const sideRef = useRef(BOOT.side)
   // Where you are, for the browser's history: the path, the page, the settings.
   const now_ = useRef({} as { route: string[]; side: number })
   now_.current = { route: rawRoute, side: sideRef.current }
@@ -91,15 +90,20 @@ export default function App() {
     document.fonts.addEventListener('loadingdone', place)
     addEventListener('resize', place)
     return () => { removeEventListener('resize', place); document.fonts.removeEventListener('loadingdone', place) }
-  }, [route, font, prefs.order])
+  }, [route, font])
 
   // Pages side by side, like a panorama: the whole screen follows the fingers, then settles on a page.
-  // --pan runs 0 (line) → 1 (bullets) → 2 (notes).
+  // --pan runs -2 (manifesto) → 0 (line) → 1 (notes).
   // CSS moves content, titles (slower) and chrome from --pan.
   const anim = useRef(0), sideT = useRef(0)
   const panNow = () => PAN
   // Something that moves and has just been drawn (a new title, say) starts where the others are.
+  useLayoutEffect(() => {
+    setPanVar(BOOT.side)
+    document.documentElement.classList.toggle('panned', BOOT.side !== 0)
+  }, [])
   useLayoutEffect(() => setPanVar(PAN))
+  useLayoutEffect(() => { document.querySelector<HTMLElement>('main.home .ghost')?.style.setProperty('--top', String(Math.max(0, 1 - scrollY / 200))) })
   // Release glides on a spring that starts at the fingers' speed: no pause, no jump, no overshoot.
   // Landing is the same motion as the swipe: it starts at the speed the pages already have and only slows
   // down into the page, never a second push.
@@ -142,7 +146,7 @@ export default function App() {
     const raw = (e: WheelEvent) => rec('wheel', { dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode, ctrl: e.ctrlKey, ts: +e.timeStamp.toFixed(1) })
     if (REC) addEventListener('wheel', raw, { capture: true, passive: true })
     const key = (e: KeyboardEvent) => {
-      if ((e.target as Element).closest?.('input, textarea, [contenteditable], dialog')) return
+      if ((e.target as Element).closest?.('input, select, textarea, [contenteditable], dialog')) return
       if (e.key === 'ArrowRight') settle(Math.min(PAGES - 1, sideRef.current + 1))
       if (e.key === 'ArrowLeft') settle(Math.max(FIRST, sideRef.current - 1))
       if (e.key === 'Escape' && sideRef.current < 0) settle(0)
@@ -150,7 +154,24 @@ export default function App() {
     addEventListener('keydown', key)
     return () => { wg.disconnect(); unswipe(); removeEventListener('wheel', raw, { capture: true }); removeEventListener('keydown', key) }
   }, [])
+  // A page's title reads white at the page's top and sinks into the ground as the page scrolls, over its first
+  // 200 px: --top on the title, 1 → 0 (styles.css). The line scrolls the window; the other pages scroll themselves.
+  useEffect(() => {
+    const top = (y: number) => String(Math.max(0, 1 - y / 200))
+    const on = (e?: Event) => {
+      const t = e?.target
+      if (t instanceof HTMLElement && t.classList.contains('page')) (t.previousElementSibling as HTMLElement | null)?.style.setProperty('--top', top(t.scrollTop))
+      else document.querySelector<HTMLElement>('main.home .ghost')?.style.setProperty('--top', top(scrollY))
+    }
+    on()
+    addEventListener('scroll', on, { capture: true, passive: true })
+    return () => removeEventListener('scroll', on, { capture: true })
+  }, [])
   const anchor = useRef<Anchor | null>(null)
+  const pickRef = useRef<(d: number) => void>(() => {})
+  // Where another page puts its controls in the app bar: its action in the middle, the rest on the right.
+  const [act, setAct] = useState<HTMLElement | null>(null)
+  const [end, setEnd] = useState<HTMLElement | null>(null)
   const notes = useNotes()
   // What a note can point at: paths, your periods, events. A chip opens its path.
   const refs = useMemo((): Ref[] => [
@@ -181,7 +202,6 @@ export default function App() {
       rec('popstate', { side: s.side })
       if (s.side !== sideRef.current) settle(s.side, 0, true)
     }
-    if (BOOT.side) settle(BOOT.side, 0, true)
     addEventListener('popstate', pop)
     return () => removeEventListener('popstate', pop)
   }, [])
@@ -190,25 +210,22 @@ export default function App() {
       <h1 className="sr">Life lines</h1>
       {REC && <RecBadge />}
       <LineView key={here} route={route} anchor={anchor} go={go} detail={detail} setDetail={setDetail}
-        prefs={prefs} setPrefs={setPrefs} mine={mine} edit={setEditing} draft={editing} ver={ver} editEvent={editEvent} nb={nb} />
-      <button className={`fab sleeve${editing ? ' x' : ''}`} aria-expanded={!!editing}
-        onClick={() => setEditing(e => (e ? null : { name: '', line: route.length > 1 ? route.at(-1) : null, from: TODAY, to: null }))}><i aria-hidden="true">+</i> {editing ? 'Close' : 'Period'}</button>
+        prefs={prefs} setPrefs={setPrefs} mine={mine} edit={reader ? () => {} : setEditing} draft={editing} ver={ver} editEvent={editEvent} nb={nb} pickRef={pickRef} />
       {editing && <PeriodForm p={editing} set={setEditing} close={() => setEditing(null)}
         save={v => { setMine(ms => (v.id ? ms.map(x => (x.id === v.id ? v as Period : x)) : [...ms, { ...v, id: 'u' + uid() } as Period])); setEditing(null) }}
         remove={id => { setMine(ms => ms.filter(x => x.id !== id)); setEditing(null) }} />}
       <Manifesto open={side === -2} />
-      <Settings open={side === -1} font={font} setFont={setFont} prefs={prefs} setPrefs={setPrefs} editPaths={editPaths} />
-      {ORDER.map((name, k) => name === 'notes'
-        ? <Page key={name} at={k + 1} name="notes" open={side === k + 1}><NoteBoard {...nb} at={k + 1} open={side === k + 1} /></Page>
-        : <Todos key={name} at={k + 1} open={side === k + 1} />)}
+      {reader ? <SettingsPage open={side === -1} />
+        : <Settings open={side === -1} font={font} setFont={setFont} prefs={prefs} setPrefs={setPrefs} editPaths={editPaths} />}
+      <Page at={1} name="notes" open={side === 1}><NoteBoard {...nb} slots={{ act, end }} open={side === 1} /></Page>
       <Toast api={notes} />
-      <nav className="crumbs" aria-label="Path">
-        <button onClick={() => route.length > 1 && go(['vita'], center())} aria-current={route.length > 1 ? undefined : 'location'}>home</button>
-        {route.slice(1).map((id, i) => (
-          <button key={id} onClick={() => go(route.slice(0, i + 2), center())}
-            aria-current={i === route.length - 2 ? 'location' : undefined}>{byId[id]?.name}</button>
-        ))}
-      </nav>
+      {reader && <button className="device-settings-button" aria-label={side === -1 ? 'Back to timeline' : 'Settings'}
+        title={side === -1 ? 'Back to timeline' : 'Settings'} onClick={() => settle(sideRef.current === -1 ? 0 : -1)}>
+        {side === -1 ? '←' : '⚙'}
+      </button>}
+      <AppBar route={route} go={r => go(r, center())} detail={detail} pick={d => pickRef.current(d)}
+        page={pageNames()[side - FIRST]} slot={setAct} end={setEnd}
+        add={reader ? undefined : { open: !!editing, toggle: () => setEditing(e => (e ? null : { name: '', line: route.length > 1 ? route.at(-1) : null, from: TODAY, to: null })) }} />
     </>
   )
 }

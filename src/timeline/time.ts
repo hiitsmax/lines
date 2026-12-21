@@ -17,7 +17,7 @@ const TIME: TimeCfg[] = [
 // compressed (empty days take a little room, finer the longer the run) or text (no room: the time since is written).
 export const EMPTY = ['calendar', 'compressed', 'text']
 export const CAL = 44, FOLD = 14
-export const rowOf = (cfg: TimeCfg, d: number) => (cfg.empty === 'calendar' ? CAL : ROW[d])
+export const rowOf = (cfg: TimeCfg, d: number, phone = false) => (cfg.empty === 'calendar' ? phone ? 56 : CAL : ROW[d])
 export const timeOf = (prefs: Prefs, d: number): TimeCfg => ({ ...TIME[d], ...prefs.time?.[d] })
 const ROW = [96, 76, 64, 56]
 export const UNITS = ['day', 'week', 'month', 'year']

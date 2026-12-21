@@ -6,7 +6,7 @@
   "plugins": [
     {
       "name": "lines",
-      "description": "Read and change your Lines timeline from Claude Code: paths, events, periods, notes, bullets.",
+      "description": "Read and change your Lines timeline from Claude Code: paths, events, periods, notes.",
       "source": "./plugins/claude-code",
       "category": "productivity"
     }

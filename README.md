@@ -42,12 +42,11 @@ the browser only, keeps your changes in memory, and needs no server. Desktop onl
   Travel and on People).
 - **Periods**: drag along a line (or use **+ Period**) to mark a stretch of time, like a thesis or a
   season of a project.
-- **Swipe sideways** to the other pages: **bullets** (lists and goals with an optional deadline) and
-  **notes** (tags, colours, links to events and paths). On the left: the **manifesto** and **settings**.
+- **Swipe sideways** to the other pages: **notes** on the right (tags, colours, links to events and paths). On the left: the **manifesto** and **settings**.
 - **Settings**: rename paths, pick emoji and colours, decide which level each kind of event lives on,
   and which level opens at which hour of the week.
 
-![Swipe from home to bullets and notes](docs/media/pages.gif)
+![Swipe from home to the other pages](docs/media/pages.gif)
 
 ## Full setup: your own data
 
@@ -63,10 +62,22 @@ npm run dev           # the app on http://localhost:5173, starts empty
 The server writes your owner key to `~/.config/lines/user.key`; the Vite proxy adds it to every request,
 so the key never reaches the page.
 
+### On your iPhone (PWA)
+
+With the server running and [Tailscale](https://tailscale.com) on the Mac and the iPhone:
+
+```bash
+npm run iphone
+```
+
+It builds the app with Next.js (`app/`, the same `src/`), serves it on 127.0.0.1:8797 only, and opens it
+to your tailnet over HTTPS with Tailscale Serve (port 10000). Open the address it prints in Safari, then
+Share › Add to Home Screen. Only your own Tailscale login can read or write; the key stays on the Mac.
+
 ### Optional: let an agent read and write your timeline
 
 Everything you can do in the UI, an agent can do over MCP (`http://127.0.0.1:8772/mcp`): paths, events,
-periods, notes, bullets, settings. Each agent gets its own identity and key:
+periods, notes, settings. Each agent gets its own identity and key:
 
 ```bash
 python server/lines_server.py identity "Claude Code" --type agent --key-file ~/.config/lines/claude.key --bearer
@@ -125,10 +136,10 @@ The first start makes `~/.config/lines/relay.env` (mode 600) with a random `LINE
 | Where | What |
 | --- | --- |
 | `src/model.ts` | Start here: how events become rows, lines and levels. |
-| `src/types.ts` | The shapes of the data: paths, events, periods, bullets, notes, settings. |
+| `src/types.ts` | The shapes of the data: paths, events, periods, notes, settings. |
 | `src/App.tsx` | The shell: places, pages side by side, history, the swipe between pages. |
 | `src/timeline/` | The line: `LineView.tsx` (zoom, hover, open event, period drawing), `tracks.tsx` (the SVG), `rows.tsx` (the list), `geometry.ts` and `time.ts` (pure layout), `usePinch.ts`. |
-| `src/pages/` | Bullets, the manifesto, and where the pages sit (`pages.ts`, `pan.tsx`). |
+| `src/pages/` | The manifesto, and where the pages sit (`pages.ts`, `pan.tsx`). |
 | `src/settings/` | Settings, identities and the opening level. |
 | `src/lib/` | Small shared helpers: date labels, ids. |
 | `src/notes.tsx` | The notes page. |

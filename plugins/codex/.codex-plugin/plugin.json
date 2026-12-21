@@ -1,7 +1,7 @@
 {
   "name": "lines",
-  "version": "0.1.0",
-  "description": "Read and change your Lines timeline from Codex: paths, events, periods, notes, bullets.",
+  "version": "0.2.0",
+  "description": "Read and change your Lines timeline from Codex: paths, events, periods, notes.",
   "author": { "name": "hiitsmax", "url": "https://github.com/hiitsmax" },
   "homepage": "https://github.com/hiitsmax/lines",
   "repository": "https://github.com/hiitsmax/lines",

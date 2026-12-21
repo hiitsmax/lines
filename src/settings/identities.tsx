@@ -81,7 +81,7 @@ export function Identities({ open }: { open: boolean }) {
       <section>
         <h3>Activity</h3>
         <div>
-          <p className="note">The last changes to your paths, events, notes and bullets, and who made them.</p>
+          <p className="note">The last changes to your paths, events, periods and notes, and who made them.</p>
           <ol className="activity">
             {log.map(h => (
               <li key={h.id}>

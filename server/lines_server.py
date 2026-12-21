@@ -121,18 +121,6 @@ def by_id(a, b, label, inner=None):
     return out
 
 
-def items_changed(a, b):
-    name = b.get("name", "")
-    out = [f"list '{name}': {x}" for x in by_id(a.get("items", []), b.get("items", []), lambda i: f"'{i.get('title')}'")]
-    for i in b.get("items", []):
-        j = next((x for x in a.get("items", []) if x.get("id") == i.get("id")), None)
-        if j and j.get("done") != i.get("done"):
-            out.append(f"list '{name}': {'done' if i.get('done') else 'not done'} '{i.get('title')}'")
-    if a.get("name") != name:
-        out.append(f"list '{a.get('name')}' renamed '{name}'")
-    return [x for x in out if not x.endswith(f"changed '{name}'")] or [f"changed list '{name}'"]
-
-
 def note_label(n):
     return "note '" + ((n.get("title") or text_of(n.get("html")))[:50] or "empty") + "'"
 
@@ -181,9 +169,6 @@ def said(doc, changes, state):
             out += [x + " (period)" for x in by_id(a or [], b or [], lambda x: f"'{x.get('name')}'")]
         elif doc == "notes":
             out += by_id(a or [], b or [], note_label)
-        elif doc == "todos":
-            out += [x.replace("added '", "added list '").replace("removed '", "removed list '")
-                    for x in by_id(a or [], b or [], lambda l: f"'{l.get('name')}'", items_changed)]
         elif doc == "identities":
             name = (b or {}).get("name") if len(p) == 1 else NAMES().get(p[0], p[0])
             out.append(f"identity '{name}': " + ("created" if len(p) == 1 else "renamed" if p[-1] == "name"
@@ -383,8 +368,8 @@ async def get_timeline(path: str = "", start: str = "", end: str = "", query: st
                   for l in lines if not keep or l["id"] in keep],
         "events": [{"id": e["id"], "date": None if e["date"] == HORIZON else e["date"], "end": e.get("end"),
                     "time": e.get("time"), "title": e["title"], "paths": e.get("lines", []),
-                    "kind": kind(e.get("w", 2)), "in_mind": bool(e.get("mind")),
-                    "level": prefs.get("over", {}).get(e["id"], "auto"),
+                    "kind": kind(e.get("w", 2)), "in_mind": bool(e.get("mind")), "period": e.get("period"),
+                    "repeat": e.get("repeat"), "level": prefs.get("over", {}).get(e["id"], "auto"),
                     "category": prefs.get("cat", {}).get(e["id"])} for e in evs[:max(1, min(limit, 5000))]],
         "periods": [p for p in state["periods"] if not keep or p.get("line") in keep],
         "truncated": len(evs) > limit,
@@ -457,8 +442,16 @@ async def remove_path(id: str) -> dict:
 KINDS = {"milestone": 3, "event": 2, "routine": 1}
 
 
-def event_fields(title, date_, paths, kind_, in_mind, end, time_, by):
+def event_fields(title, date_, paths, kind_, in_mind, end, time_, by, period=None, periods=(), repeat=None):
     v = {}
+    if repeat is not None:
+        if any(type(d) is not int or not 1 <= d <= 7 for d in repeat):
+            raise ToolError("repeat is weekdays, 1 Mon ... 7 Sun")
+        v["repeat"] = sorted(set(repeat)) or None
+    if period is not None:
+        if period and not any(str(p.get("id")) == period for p in periods):
+            raise ToolError(f"no period {period}")
+        v["period"] = next((p["id"] for p in periods if str(p.get("id")) == period), None) if period else None
     if title is not None:
         if not title.strip():
             raise ToolError("title is empty")
@@ -485,18 +478,20 @@ def event_fields(title, date_, paths, kind_, in_mind, end, time_, by):
 
 @mcp.tool(**WRITE)
 async def add_event(title: str, date: str, paths: list[str], kind: str = "event", in_mind: bool = False,
-                    end: str = "", time: str = "") -> dict:
+                    end: str = "", time: str = "", period: str = "", repeat: list[int] | None = None) -> dict:
     """Add an event (a stop) on one or more paths. One event on several paths is ONE event with several
     paths (an interchange), never a copy per path. kind: milestone | event | routine.
     date: YYYY-MM-DD; "" only with in_mind=True (a plan or goal "sooner or later").
     in_mind=True: not happened yet / not done (a plan, a goal). end/time optional (YYYY-MM-DD, HH:MM).
+    period: the id of the period it belongs to (a project or client of that path), shown above its title.
+    repeat: the weekdays it recurs on (1 Mon ... 7 Sun), e.g. [1,2,3,4,5]; each time it happens is its own event.
     An event with the same title and date is returned, not duplicated."""
     w = writer()
     state = store.state()
     _, by = lines_of(state)
     if not date and not in_mind:
         raise ToolError("date is required (empty only for a mark in mind)")
-    v = event_fields(title, date, paths, kind, in_mind, end or None, time or None, by)
+    v = event_fields(title, date, paths, kind, in_mind, end or None, time or None, by, period or None, state["periods"], repeat or None)
     same = [e for e in events_of(state) if e["title"].lower() == v["title"].lower() and e["date"] == v["date"]]
     if same:
         return ok(None, id=same[0]["id"], existed=True)
@@ -508,16 +503,18 @@ async def add_event(title: str, date: str, paths: list[str], kind: str = "event"
 @mcp.tool(**WRITE)
 async def update_event(id: str, title: str | None = None, date: str | None = None, paths: list[str] | None = None,
                        kind: str | None = None, in_mind: bool | None = None, end: str | None = None,
-                       time: str | None = None, level: str | None = None, category: str | None = None) -> dict:
+                       time: str | None = None, level: str | None = None, category: str | None = None,
+                       period: str | None = None, repeat: list[int] | None = None) -> dict:
     """Change an event. Only the fields given change. date "" = sooner or later (in mind only);
-    end/time "" clears them. level: auto | big | main | all | trivial, the detail level it shows from
+    end/time/period "" and repeat [] clear them. period: the id of the period it belongs to.
+    repeat: the weekdays it recurs on (1 Mon ... 7 Sun). level: auto | big | main | all | trivial, the detail level it shows from
     (auto = its kind's or category's level). category: a custom category id (get_settings) or "" for none."""
     w = writer()
     state = store.state()
     _, by = lines_of(state)
     if id not in state["events"]:
         raise ToolError(f"no event {id}")
-    v = event_fields(title, date, paths, kind, in_mind, end, time, by)
+    v = event_fields(title, date, paths, kind, in_mind, end, time, by, period, state["periods"], repeat)
     aid = None
     if v:
         def f(c):
@@ -594,9 +591,10 @@ async def update_period(id: str, name: str | None = None, path: str | None = Non
 
 @mcp.tool(**DROP)
 async def remove_period(id: str) -> dict:
-    """Remove a period (its events stay)."""
+    """Remove a period (its events stay, no longer in it)."""
     w = writer()
     _, aid = change("periods", lambda ps: [p for p in ps if p.get("id") != id], w)
+    change("events", lambda c: {k: {f: x for f, x in e.items() if f != "period" or str(x) != id} for k, e in c.items()}, w)
     return ok(aid)
 
 
@@ -674,83 +672,6 @@ async def delete_note(id: float) -> dict:
     return ok(aid)
 
 
-@mcp.tool(**READ)
-async def get_bullets() -> list[dict]:
-    """The owner's bullets: their own lists, each with items (title, optional date = deadline, done)."""
-    who()
-    return store.get("todos")
-
-
-@mcp.tool(**WRITE)
-async def add_list(name: str) -> dict:
-    """Add a bullet list. A list with the same name is returned, not duplicated."""
-    w = writer()
-    same = [l for l in store.get("todos") if l.get("name", "").lower() == name.strip().lower()]
-    if same:
-        return ok(None, id=same[0]["id"], existed=True)
-    lid = note_id()
-    _, aid = change("todos", lambda ls: [*ls, {"id": lid, "name": name.strip(), "items": []}], w)
-    return ok(aid, id=lid)
-
-
-@mcp.tool(**WRITE)
-async def update_list(id: float, name: str | None = None, color: str | None = None) -> dict:
-    """Rename a bullet list or set its colour."""
-    w = writer()
-    find(store.get("todos"), id, "list")
-    v = {k: x for k, x in (("name", name), ("color", color)) if x is not None}
-    _, aid = change("todos", lambda ls: [{**l, **v} if str(l["id"]) == str(id) else l for l in ls], w)
-    return ok(aid)
-
-
-@mcp.tool(**DROP)
-async def delete_list(id: float) -> dict:
-    """Delete a bullet list with its items. Ask the owner first."""
-    w = writer()
-    find(store.get("todos"), id, "list")
-    _, aid = change("todos", lambda ls: [l for l in ls if str(l["id"]) != str(id)], w)
-    return ok(aid)
-
-
-@mcp.tool(**WRITE)
-async def add_bullet(list_id: float, title: str, date: str = "") -> dict:
-    """Add an item to a bullet list. An item is at most a goal with an optional deadline (date YYYY-MM-DD).
-    An open item with the same title in the same list is returned, not duplicated."""
-    w = writer()
-    l = find(store.get("todos"), list_id, "list")
-    same = [i for i in l["items"] if i["title"].lower() == title.strip().lower() and not i.get("done")]
-    if same:
-        return ok(None, id=same[0]["id"], existed=True)
-    item = {"id": note_id(), "title": title.strip(), "date": check_date(date) if date else None, "done": False}
-    _, aid = change("todos", lambda ls: [{**x, "items": [*x["items"], item]} if str(x["id"]) == str(list_id) else x
-                                         for x in ls], w)
-    return ok(aid, id=item["id"])
-
-
-@mcp.tool(**WRITE)
-async def update_bullet(list_id: float, id: float, title: str | None = None, date: str | None = None,
-                        done: bool | None = None) -> dict:
-    """Change a bullet: its title, deadline (date YYYY-MM-DD, "" = none), or done (ticked)."""
-    w = writer()
-    find(find(store.get("todos"), list_id, "list")["items"], id, "item")
-    v = {k: x for k, x in (("title", title), ("done", done)) if x is not None}
-    if date is not None:
-        v["date"] = check_date(date) if date else None
-    _, aid = change("todos", lambda ls: [{**l, "items": [{**i, **v} if str(i["id"]) == str(id) else i for i in l["items"]]}
-                                         if str(l["id"]) == str(list_id) else l for l in ls], w)
-    return ok(aid)
-
-
-@mcp.tool(**DROP)
-async def remove_bullet(list_id: float, id: float) -> dict:
-    """Remove an item from a bullet list (to tick it, use update_bullet with done=True)."""
-    w = writer()
-    find(find(store.get("todos"), list_id, "list")["items"], id, "item")
-    _, aid = change("todos", lambda ls: [{**l, "items": [i for i in l["items"] if str(i["id"]) != str(id)]}
-                                         if str(l["id"]) == str(list_id) else l for l in ls], w)
-    return ok(aid)
-
-
 PREFS = {"kinds": {"3": 1, "2": 2, "1": 3}, "over": {}}  # the app's own defaults (App.tsx)
 
 
@@ -763,7 +684,6 @@ SETTINGS = {
     "cats": "custom event categories: [{id, name, emoji, lv 1..4}]",
     "time": "per level 0..3: {dividers: day|week|month|year|null, empty: calendar|compressed|text|null, elapsed: bool}",
     "open": "opening level by time slot: [{at: \"HH:MM\", days: [7 levels 0..3, Monday first]}]",
-    "order": "pages right of home, in swipe order: [\"bullets\", \"notes\"]",
     "allPaths": "true: Settings lists ended paths too",
     "font": "title font id",
 }
@@ -797,20 +717,19 @@ async def update_settings(values: dict) -> dict:
 @mcp.tool(**READ)
 async def get_history(limit: int = 30, doc: str = "", identity: str = "", since_id: int = 0) -> list[dict]:
     """Who changed what, newest first: every change by the owner (app) or an agent (MCP), with its
-    identity. doc: paths | events | periods | notes | todos | prefs | font | identities.
+    identity. doc: paths | events | periods | notes | prefs | font | identities.
     identity: a name or id. since_id: only entries after this audit id."""
     who()
     state = store.state()
     return [entry(r, state) for r in store.history(limit, doc or None, identity or None, since_id)]
 
 
-RESOURCES = {"paths": "timeline", "events": "timeline", "periods": "timeline", "notes": "notes", "todos": "bullets",
-             "prefs": "settings", "font": "settings"}
+RESOURCES = {"paths": "timeline", "events": "timeline", "periods": "timeline", "notes": "notes", "prefs": "settings", "font": "settings"}
 
 
 @mcp.resource("path://guide", mime_type="text/markdown")
 def guide_resource() -> str:
-    """How Lines represents a life: lines, stops, interchanges, periods, levels, notes, bullets."""
+    """How Lines represents a life: lines, stops, interchanges, periods, levels, notes."""
     return mcp.instructions
 
 
@@ -825,12 +744,6 @@ def timeline_resource() -> str:
 def notes_resource() -> str:
     """Notes as stored."""
     return json.dumps(store.get("notes"), ensure_ascii=False)
-
-
-@mcp.resource("path://bullets", mime_type="application/json")
-def bullets_resource() -> str:
-    """Bullet lists as stored."""
-    return json.dumps(store.get("todos"), ensure_ascii=False)
 
 
 @mcp.resource("path://settings", mime_type="application/json")
@@ -1123,7 +1036,7 @@ def seed_demo(argv):
         sys.exit("run with LINES_MODE=demo")
     if any(store.get(k) for k in ("paths", "events")):
         sys.exit(f"{DB} already has data: delete it to seed again")
-    js = "import * as d from %s; console.log(JSON.stringify({LINES: d.LINES, EVENTS: d.EVENTS, periods: d.PERIODS, todos: d.TODOS, notes: d.NOTES}))" % json.dumps(
+    js = "import * as d from %s; console.log(JSON.stringify({LINES: d.LINES, EVENTS: d.EVENTS, periods: d.PERIODS, notes: d.NOTES}))" % json.dumps(
         (ROOT / "src" / "data.ts").as_uri())
     d = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js], text=True))
     old = json.loads(Path(argv[0]).read_text()) if argv else {}
@@ -1135,10 +1048,10 @@ def seed_demo(argv):
             events[k] = {**events[k], **v}
     docs = {"paths": {"added": added, "edit": paths.get("edit", {}), "removed": paths.get("removed", [])},
             "events": {k: {f: x for f, x in v.items() if x is not None} for k, v in events.items()}}
-    for k in ("periods", "prefs", "todos", "notes", "font"):
+    for k in ("periods", "prefs", "notes", "font"):
         if old.get(k) is not None:
             docs[k] = old[k]
-        elif d.get(k) is not None:  # the demo's own periods, bullets and notes (src/data.ts)
+        elif d.get(k) is not None:  # the demo's own periods and notes (src/data.ts)
             docs[k] = d[k]
     for k, v in docs.items():
         store.mutate(k, lambda _, v=v: v, None, "seed")

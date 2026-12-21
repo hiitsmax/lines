@@ -15,9 +15,10 @@ import '@fontsource-variable/inter-tight'
 import '@fontsource-variable/bricolage-grotesque'
 import './styles.css'
 import './mobile.css'
-import { hydrate } from './storage.ts'
+import { hydrate, reader } from './storage.ts'
 // The data come from Lines' local server (or, in demo mode, from src/data.ts) before the app and model.ts load.
 const root = document.getElementById('root')!
 hydrate().then(() => import('./App.tsx')).then(({ default: App }) => createRoot(root).render(<App />), e => {
+  if (reader) { root.textContent = 'Lines non è raggiungibile. Controlla che il Mac sia acceso e Tailscale connesso, poi ricarica.'; return }
   root.textContent = `Lines' server does not answer (${e.message}). Start it with npm run server, or try npm run demo`
 })

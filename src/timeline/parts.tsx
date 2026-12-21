@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { pathTo } from '../model.ts'
+import { byId, pathTo } from '../model.ts'
 import { LEVELS } from '../settings/prefs.ts'
 import type { Line } from '../types.ts'
 import { mark, type Anchor } from './anchor.ts'
@@ -16,13 +16,17 @@ export function Hint({ lines, n }: { lines: Line[]; n: string }) {
 }
 
 // The lines a row belongs to, at most three, in a fixed slot so the titles align. A pip opens its line.
-export function Pips({ lines, go, lit }: { lines: Line[]; go: (route: string[], a: Anchor | null | undefined) => void; lit?: (id: string | null) => void }) {
+// A recurring event: an arrow turning round its first pip.
+const Again = () => (
+  <svg className="again" viewBox="0 0 38 38" aria-hidden="true"><path d="M19 2A17 17 0 1 1 4.3 10.5" /><path className="head" d="M6 7.5L6.9 12L1.7 9Z" /></svg>
+)
+export function Pips({ lines, go, lit, again }: { lines: Line[]; go: (route: string[], a: Anchor | null | undefined) => void; lit?: (id: string | null) => void; again?: boolean }) {
   return (
     <span className="pips">
-      {(lines.length > 3 ? lines.slice(0, 2) : lines).map(l => (
-        <button key={l.id} className="pip" style={{ '--l': l.color }} title={l.name} aria-label={`Open ${l.name}`}
+      {(lines.length > 3 ? lines.slice(0, 2) : lines).map((l, n) => (
+        <button key={l.id} className={`pip${again && !n ? ' rep' : ''}`} style={{ '--l': l.color }} title={l.name} aria-label={`Open ${l.name}`}
           onMouseEnter={() => lit?.(l.id)} onMouseLeave={() => lit?.(null)}
-          onClick={e => go(pathTo(l.id).slice(0, 2), mark(e.currentTarget.closest<HTMLElement>('[data-end]')))}>{l.emoji}</button>
+          onClick={e => go(pathTo(l.id).slice(0, 2), mark(e.currentTarget.closest<HTMLElement>('[data-end]')))}>{l.emoji}{again && !n && <Again />}</button>
       ))}
       {lines.length > 3 && <span className="pip more" title={lines.slice(2).map(l => l.name).join(', ')}>+{lines.length - 2}</span>}
     </span>
@@ -30,7 +34,7 @@ export function Pips({ lines, go, lit }: { lines: Line[]; go: (route: string[], 
 }
 
 export function Ghost({ text }: { text: string }) {
-  return <p className="ghost" key={text} aria-hidden="true" style={{ fontSize: `min(${PHONE ? '34vw' : '46vh'}, ${Math.round((PHONE ? 136 : 170) / text.length)}vw)` }}>{text}</p>
+  return <p className="ghost" key={text} aria-hidden="true" style={{ fontSize: `min(${PHONE ? '9vw' : '7vh'}, ${Math.round((PHONE ? 90 : 120) / text.length)}vw)` }}>{text}</p>
 }
 
 // The screen's top, in the lines' own space, kept current while scrolling; only what rides with it redraws.
@@ -61,30 +65,29 @@ export function ChipBody({ c, y, shapes }: { c: Chip; y: number; shapes: Shape[]
   )
 }
 
-// The level you read at, top right. On a desktop a word per level, only to read (the pinch changes it); on a phone
-// they are buttons, only the current one shows, and a tap opens the four to pick from (mobile.css).
-export function Levels({ detail, pick }: { detail: number; pick: (d: number) => void }) {
-  const [open, setOpen] = useState(false)
-  // Open, a tap anywhere else closes it, and does nothing else (it never opens the event under it).
-  useEffect(() => {
-    if (!open) return
-    const eat = (e: Event) => { e.stopPropagation(); e.preventDefault() }
-    let t = 0
-    const out = (e: PointerEvent) => {
-      if ((e.target as Element).closest?.('.level')) return
-      setOpen(false)
-      addEventListener('click', eat, { capture: true, once: true })
-      t = setTimeout(() => removeEventListener('click', eat, { capture: true }), 700)
-    }
-    addEventListener('pointerdown', out, { capture: true })
-    return () => { removeEventListener('pointerdown', out, { capture: true }); clearTimeout(t) }
-  }, [open])
+// The app bar, Metro style, flat across the bottom of every page: on the left the places above the one you are on
+// (the title already names it), the page's round action in the middle, and on the line the level as four words, the
+// one you read at lit (it follows the pinch live). Another page's controls come in through the slots, middle and
+// right (notes.tsx).
+export function AppBar({ route, go, detail, pick, add, page, slot, end }: {
+  route: string[]; go: (route: string[]) => void; detail: number; pick: (d: number) => void
+  add?: { open: boolean; toggle: () => void }; page: string; slot: (el: HTMLElement | null) => void; end: (el: HTMLElement | null) => void
+}) {
   return (
-    <p className={`level${open ? ' open' : ''}`} aria-live="polite">
-      {LEVELS.map((l, k) => PHONE ? (
-        <button key={l} aria-current={k === detail || undefined} aria-expanded={k === detail ? open : undefined}
-          onClick={() => { if (open) pick(k); setOpen(!open) }}>{l}</button>
-      ) : <span key={l} aria-current={k === detail || undefined}>{l}</span>)}
-    </p>
+    <footer className="appbar">
+      <nav className="crumbs" aria-label="Path">
+        {!page && route.slice(0, -1).map((id, i) => (
+          <button key={id} onClick={() => go(route.slice(0, i + 1))}>{i ? byId[id]?.name.toLowerCase() : 'home'}</button>
+        ))}
+      </nav>
+      <span className="act">
+        {add && !page && <button className={`add${add.open ? ' x' : ''}`} aria-expanded={add.open} aria-label={add.open ? 'Close' : 'New period'}
+          onClick={add.toggle}><i aria-hidden="true" /></button>}
+        <span ref={slot} />
+      </span>
+      {page ? <span className="end" ref={end} /> : <nav className="levels" aria-label="Level">
+        {LEVELS.map((l, k) => <button key={l} title={l} aria-current={k === detail || undefined} onClick={() => pick(k)}>{l.split(' ')[0].toLowerCase()}</button>)}
+      </nav>}
+    </footer>
   )
 }

@@ -1,6 +1,6 @@
 // The demo life: a fictional person, invented for this repo. w: 1 routine, 2 notable, 3 milestone.
 // `npm run demo` reads it straight in the browser; the server can also seed it (LINES_MODE=demo ... seed-demo).
-import type { LineDef, Note, Period, TodoList } from './types.ts'
+import type { LifeEvent, LineDef, Note, Period } from './types.ts'
 export const TODAY = '2026-12-13'
 export const HORIZON = '9999-12-31'
 
@@ -82,7 +82,14 @@ export const EVENTS = ([
   ['2026-06-22', 'Seed round closes', ['l-field'], 2],
   ['2026-09-14', 'New team of four', ['l-field'], 2],
   ['2026-11-09', 'Roadmap for next year', ['l-field'], 1],
-  ['2026-12-07', 'Year review', ['l-field'], 1],
+  ['2026-12-07', 'Year review', ['l-field'], 1, false, { period: 7 }],
+  // What recurs is an event each time, marked with its rhythm.
+  ['2026-12-03', 'Design review', ['l-field'], 1, false, { repeat: [4], time: '15:00', period: 7 }],
+  ['2026-12-04', 'Call with the investors', ['l-field'], 2, false, { time: '11:00', period: 7 }],
+  ['2026-12-08', 'Team standup', ['l-field'], 1, false, { repeat: [1, 2, 3, 4, 5], time: '09:30', period: 7 }],
+  ['2026-12-09', 'Team standup', ['l-field'], 1, false, { repeat: [1, 2, 3, 4, 5], time: '09:30', period: 7 }],
+  ['2026-12-10', 'Design review', ['l-field'], 1, false, { repeat: [4], time: '15:00', period: 7 }],
+  ['2026-12-11', 'Team standup', ['l-field'], 1, false, { repeat: [1, 2, 3, 4, 5], time: '09:30', period: 7 }],
 
   // People
   ['2020-09-26', 'Housewarming in the new flat', ['p-friends'], 2],
@@ -170,9 +177,9 @@ export const EVENTS = ([
   ['2027-06-19', 'Wedding', ['p-maya', 'p-family', 'p-friends'], 3, true],
   [HORIZON, 'Learn to sail', ['altrove'], 2, true],
   [HORIZON, 'Lines on a phone', ['c-lines'], 2, true],
-] as [string, string, string[], number, boolean?][]).map(([date, title, lines, w, mind = false], id) => ({ id, date, title, lines, w, mind }))
+] as [string, string, string[], number, boolean?, Partial<LifeEvent>?][]).map(([date, title, lines, w, mind = false, more], id) => ({ id, date, title, lines, w, mind, ...more }))
 
-// Your own marks, as the app saves them: periods on a path, bullet lists, notes.
+// Your own marks, as the app saves them: periods on a path, notes.
 export const PERIODS: Period[] = [
   { id: 1, line: 's-master', name: 'Thesis', from: '2022-10-03', to: '2023-07-14' },
   { id: 2, line: 'l-north', name: 'Museum project', from: '2024-11-25', to: '2025-06-30' },
@@ -180,19 +187,7 @@ export const PERIODS: Period[] = [
   { id: 4, line: 'b-mind', name: 'Therapy', from: '2022-01-10', to: '2023-06-30' },
   { id: 5, line: 'b-mind', name: 'Therapy, again', from: '2025-03-03', to: null },
   { id: 6, line: 'p-maya', name: 'Long distance', from: '2022-09-01', to: '2023-03-31' },
-]
-
-export const TODOS: TodoList[] = [
-  { id: 1, name: 'This week', items: [
-    { id: 11, title: 'Christmas presents', date: '2026-12-20', done: false },
-    { id: 12, title: 'Call grandma', date: null, done: true },
-    { id: 13, title: 'Book the climbing gym', date: '2026-12-17', done: false },
-  ] },
-  { id: 2, name: 'Goals for 2027', items: [
-    { id: 21, title: 'Ship Fieldnote 1.0', date: '2027-01-15', done: false },
-    { id: 22, title: 'Half marathon under two hours', date: '2027-04-10', done: false },
-    { id: 23, title: 'Read twelve books', date: null, done: false },
-  ] },
+  { id: 7, line: 'l-field', name: 'Launch', from: '2026-11-02', to: null },
 ]
 
 const ref = (r: string, color: string, label: string) => `<span class="ref" contenteditable="false" data-ref="${r}" style="--l: ${color}">${label}</span>&nbsp;`

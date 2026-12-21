@@ -15,7 +15,7 @@ and what they keep in mind ahead.
 
 - Typography first; the metro is a hint, never a diagram. No top bar, no SaaS chrome.
 - Depth, not search: pinch to go from Big things to Trivial things, pinch over a line to enter it.
-- The owner draws the structure: paths, periods, bullet lists and notes are theirs.
+- The owner draws the structure: paths, periods and notes are theirs.
 - Every change is saved with who made it (the owner, or an agent with its own key).
 
 ## Data

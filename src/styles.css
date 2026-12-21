@@ -8,10 +8,15 @@
   --cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --text: 'Barlow', system-ui, sans-serif;
   color-scheme: dark;
+  /* Where a page's content starts: just under its title. */
+  --head: calc(24px + 7vh + 40px);
 }
 
 * { box-sizing: border-box; }
-html { background: var(--ground); scrollbar-color: #343940 var(--ground); scrollbar-width: thin; }
+html { background: var(--ground); }
+/* No scrollbars anywhere: the pages scroll by finger and trackpad. */
+* { scrollbar-width: none; }
+::-webkit-scrollbar { display: none; }
 body { margin: 0; color: var(--enamel); font: 400 16px/1.5 var(--text); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
 ::selection { background: #f2b705; color: var(--ground); }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
@@ -20,11 +25,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 
 /* Home: the page reads like a line diagram without drawing one: a coloured rule, dates, names. */
 .ghost {
-  position: fixed; top: 0; left: 0; z-index: 0; margin: 0;
-  font: 700 46vh/0.78 var(--cond); letter-spacing: -0.03em; transform: translate(-0.04em, 0.02em);
-  color: var(--plate); text-shadow: 0 0.012em 0 #0a0b0d; pointer-events: none; user-select: none;
+  position: fixed; top: 24px; left: 0; padding-left: 28px; z-index: 0; margin: 0;
+  font: 700 7vh/0.78 var(--cond); letter-spacing: -0.03em; transform: translate(-0.04em, 0.02em);
+  color: color-mix(in srgb, var(--enamel) calc(var(--lit) * 100%), var(--plate)); text-shadow: 0 0.012em 0 #0a0b0d; pointer-events: none; user-select: none;
 }
-.home { --rail: calc(14vw + 150px); position: relative; padding: 40vh 0 50vh; }
+.home { --rail: max(300px, calc(14vw + 150px)); position: relative; padding: var(--head) 0 50vh; }
 .home .line { position: relative; z-index: 1; margin: 0; padding: 0; list-style: none; }
 .home .item { position: relative; display: grid; grid-template-columns: var(--rail) 0 auto 1fr; align-items: center; min-height: var(--row); }
 /* One white line and white dots; colour only where the pointer is. */
@@ -76,10 +81,6 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .home .item > .when, .home .item > .name, .home .chapter { animation: arrive 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; animation-delay: calc(var(--d, 0) * 22ms); }
 /* Rows unfold away from the anchor: those above rise out of it, those below drop out of it. */
 @keyframes arrive { from { transform: translateY(calc(var(--dir, 1) * -14px)); } }
-.levels { position: fixed; right: 36px; bottom: 28px; z-index: 2; display: flex; gap: 20px; font: 600 22px/1 var(--cond); }
-.levels button { color: var(--dim); padding-bottom: 4px; box-shadow: inset 0 0 var(--enamel); transition: color 0.2s, box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.levels button:hover { color: var(--muted); }
-.levels button[aria-current] { color: var(--enamel); box-shadow: inset 0 -3px var(--enamel); }
 @media (prefers-reduced-motion: reduce) {
   .home .item > *, .home .chapter { animation: none; }
   .home .name, .home .hint, .home .dot, .home .when b { transition: none; }
@@ -89,14 +90,33 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 @keyframes ghost-in { from { opacity: 0; transform: translate(-0.08em, 0.02em); } }
 
 /* Where you are: plain words at the bottom left, no bar. */
-.crumbs { position: fixed; right: 32px; top: 28px; z-index: 4; display: flex; align-items: baseline; gap: 12px; font: 600 22px/1 var(--cond); }
-.crumbs button { color: var(--dim); padding-bottom: 4px; transition: color 0.2s; }
-.crumbs button:hover { color: var(--muted); }
-.crumbs button[aria-current] { color: var(--enamel); box-shadow: inset 0 -3px var(--enamel); }
-.crumbs button + button::before { content: '/'; margin-right: 12px; color: var(--dim); }
+/* The app bar, Metro style: one flat band across the bottom (parts.tsx, AppBar). */
+.appbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  height: calc(56px + env(safe-area-inset-bottom)); padding: 0 28px env(safe-area-inset-bottom); background: #1c1e21; font: 400 17px/1 var(--text);
+}
+/* Its colour runs on below the screen: when the page bounces at its end, the bar stretches instead of lifting off. */
+.appbar::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 50vh; background: inherit; }
+.appbar nav { display: flex; align-items: baseline; gap: 14px; min-width: 0; white-space: nowrap; }
+.appbar nav button { color: var(--dim); transition: color 0.2s; }
+.appbar nav button:hover { color: var(--muted); }
+.appbar nav [aria-current], .appbar nav [aria-pressed='true'] { color: var(--enamel); }
+.appbar .crumbs { overflow: hidden; }
+.appbar .crumbs button + button::before { content: '›'; margin-right: 14px; color: var(--dim); }
+.appbar .crumbs button:last-child { overflow: hidden; text-overflow: ellipsis; }
+.appbar .levels, .appbar .end { justify-self: end; }
+.appbar nav small { margin-left: 2px; font-size: 12px; color: var(--dim); }
+.appbar .act { display: flex; gap: 20px; }
+.appbar .add i {
+  position: relative; display: block; width: 36px; height: 36px; border: 2px solid var(--enamel); border-radius: 50%; transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background 0.1s, color 0.1s;
+}
+.appbar .add i::before, .appbar .add i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 14px; height: 2px; translate: -50% -50%; background: currentColor; }
+.appbar .add i::after { rotate: 90deg; }
+.appbar .add:active i { background: var(--enamel); color: #1c1e21; }
+.appbar .add.x i { transform: rotate(45deg); }
 
 /* A line: the same page, with its sub-lines drawn in white beside the trunk. */
-.lv { padding-top: 26vh; }
+.lv { padding-top: var(--head); }
 .lv .wrap { position: relative; }
 .lv .wrap { z-index: 1; }
 .lv .tracks { position: absolute; top: 0; left: calc(var(--rail) - 20px); z-index: 3; overflow: visible; pointer-events: none; }
@@ -125,8 +145,14 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 /* A title keeps to its row: one line, cut with … when long; the whole title is in the tooltip. */
 .lv .name .title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-right: 32px;
   /* The tight line-height leaves descenders (g, p, y) outside the box, where overflow cut them: room below, same place. */
-  padding-block: 0.12em; margin-block: -0.12em; }
+  padding-block: 0.3em; margin-block: -0.3em; }
 .home .hint { position: absolute; top: calc(100% - 4px); left: 0; white-space: nowrap; }
+/* The period an event belongs to, then in italic when it happens: small, above the title, at its left. Out of the flow, so the row keeps its height. */
+.lv .name .kick { position: absolute; left: 0; bottom: calc(72% + 12px); font: 600 10px/1 var(--cond); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); white-space: nowrap; pointer-events: none; }
+/* With the small line, title and small line are one block centred in the row: the title goes down half the small line. */
+.lv .name:has(> .kick) { top: 10px; }
+.lv .name .kick i { font: italic 500 11px/1 var(--text); letter-spacing: 0; text-transform: none; }
 .home .item:has(.name:hover), .home .item.pinned { z-index: 2; }
 /* The detail is read against the rows below, so they step back while you look. */
 .home .line .item > .name { transition: opacity 0.25s, transform 0.25s; }
@@ -138,7 +164,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .lv .stop.mind { stroke: #8a8f96; stroke-dasharray: 5 4; fill: var(--ground); }
 .lv .stop.mind.on { stroke: var(--l); fill: var(--ground); }
 
-/* Panorama: the line, bullets and notes sit side by side. Content moves a full screen per page, the big
+/* Panorama: the line and notes sit side by side. Content moves a full screen per page, the big
    titles behind it move less, so they read as one long backdrop (parallax). */
 /* --pan is set only on the few things that move (MOVERS in pages/pan.tsx) and is not inherited: a swipe frame
    restyles those, not the whole document. */
@@ -151,36 +177,27 @@ main.home .wrap { translate: calc(var(--pan) * -100vw) 0; }
 main.home .ghost, .page-ghost { --off: calc((var(--xm, 200vw) - var(--xs, 100vw)) * clamp(-1, var(--pan) + 1, 0) + var(--xs, 100vw) * clamp(-1, var(--pan), 0) + var(--x1, 60vw) * clamp(0, var(--pan), 1) + (var(--x2, 120vw) - var(--x1, 60vw)) * clamp(0, var(--pan) - 1, 1)); }
 .ghost { white-space: nowrap; }
 main.home .ghost { translate: calc(-1 * var(--off)) 0; }
-.levels, .crumbs { translate: calc(var(--pan) * -100vw) 0; }
 .page-ghost { translate: calc(var(--x) - var(--off)) 0; }
 .page {
-  position: fixed; inset: 0; z-index: 5; padding: 40vh 40px 96px; overflow: hidden auto; overscroll-behavior: contain;
+  position: fixed; inset: 0; z-index: 5; padding: var(--head) 40px 96px; overflow: hidden auto; overscroll-behavior: contain;
   translate: calc((var(--at) - var(--pan)) * 100vw) 0;
 }
 .page input, .page textarea { width: 100%; background: none; border: 0; padding: 0; color: var(--enamel); outline: none; font: inherit; }
 .page input::placeholder, .page textarea::placeholder { color: var(--dim); }
 
-/* Bullets: lists you make, side by side. A ring fills in the list's colour once done. */
-.bullets { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 48px 40px; align-content: start; }
-.bullets .title { font: var(--wb) clamp(26px, 2.4vw, 36px)/1.1 var(--cond); letter-spacing: -0.01em; }
-.bullets ul { margin: 22px 0 0; padding: 0; list-style: none; }
-.bullets li button { display: flex; gap: 12px; align-items: baseline; width: 100%; padding: 9px 0; border-bottom: 1px solid var(--rule); font: 500 20px/1.25 var(--cond); }
-.bullets li i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px dashed #8a8f96; transform: translateY(1px); transition: background 0.2s, border-color 0.2s; }
-.bullets li button:hover i { border-color: var(--l); }
-.bullets li small { margin-left: auto; font: 600 14px var(--cond); color: var(--dim); }
-.bullets li.done button { color: var(--dim); text-decoration: line-through; text-decoration-thickness: 2px; }
-.bullets li.done i { border-style: solid; border-color: var(--l); background: var(--l); }
-.bullets .add { margin-top: 6px; padding: 9px 0; font: 500 20px/1.25 var(--cond); }
 
 /* Notes: cards that stack into columns, a composer on top. */
 
 /* Display faces, chosen in settings. Only the titles change; small text stays Barlow. */
-html[data-font='inter'], [data-font='inter'] { --cond: 'Inter Tight Variable', sans-serif; --gw: 700; --w: 450; --wb: 560; }
-html[data-font='selawik'], [data-font='selawik'] { --cond: 'Selawik', 'Segoe UI', sans-serif; --gw: 300; }
+html[data-font='inter'], [data-font='inter'] { --cond: 'Inter Tight Variable', sans-serif; --w: 450; --wb: 560; }
+html[data-font='selawik'], [data-font='selawik'] { --cond: 'Selawik', 'Segoe UI', sans-serif; }
 html[data-font='shoulders'], [data-font='shoulders'] { --cond: 'Big Shoulders Display', sans-serif; }
-html[data-font='bricolage'], [data-font='bricolage'] { --cond: 'Bricolage Grotesque Variable', sans-serif; --gw: 800; }
+html[data-font='bricolage'], [data-font='bricolage'] { --cond: 'Bricolage Grotesque Variable', sans-serif; }
 [data-font='barlow'] { --cond: 'Barlow Condensed', 'Arial Narrow', sans-serif; }
-.ghost { font-weight: var(--gw, 700); }
+.ghost { font-weight: 300; }
+/* A title reads white while its page is in view and sinks into the ground as the pages slide away (--pan, its page
+   at --at) or as its page scrolls down (App, --top). */
+.ghost { --far: max(var(--pan, 0) - var(--at, 0), var(--at, 0) - var(--pan, 0)); --lit: calc(max(0, 1 - var(--far)) * var(--top, 1)); }
 
 /* Title weights per face; Inter reads lighter. */
 :root { --w: 600; --wb: 700; }
@@ -193,6 +210,11 @@ html[data-font='bricolage'], [data-font='bricolage'] { --cond: 'Bricolage Grotes
   background: var(--l); font: 13px/1 system-ui; transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .home .pip { box-shadow: 0 0 0 3px var(--ground); }
+/* A recurring event: an arrow turns round its pip. */
+.home .pip.rep { position: relative; }
+.home .pip .again { position: absolute; inset: -6px; width: 38px; height: 38px; overflow: visible; pointer-events: none; }
+.home .pip .again path { fill: none; stroke: var(--l); stroke-width: 2; stroke-linecap: round; }
+.home .pip .again .head { fill: var(--l); stroke: none; }
 .home .pip:hover { transform: scale(1.2); position: relative; z-index: 1; }
 .home .pip.more { width: auto; min-width: 26px; padding: 0 6px; border-radius: 13px; background: #2a2e33; color: var(--muted); font: 600 12px/1 var(--text); }
 .home .item.future .pips, .home .item.mind .pips { opacity: 0.5; }
@@ -278,30 +300,12 @@ select.field { appearance: none; padding-right: 30px; cursor: pointer;
 .lv .pchip:has(.rm:hover) { filter: brightness(0.85); }
 .lv .ipaths select.add { width: 128px; border-style: dashed; color: var(--muted); padding-top: 6px; padding-bottom: 6px; border-radius: 999px; }
 
-.level { position: fixed; right: 32px; top: 64px; z-index: 4; margin: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; font: 600 18px/1 var(--cond); color: var(--dim); pointer-events: none; }
-.level span { transition: color 0.25s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-.level [aria-current] { color: var(--enamel); transform: translateX(-6px); }
-.level [aria-current]::after { content: ''; position: absolute; margin: 4px 0 0 8px; width: 4px; height: 10px; border-radius: 2px; background: var(--enamel); }
 
-/* Actions are sleeves: tabs pulled up out of the bottom edge of the screen. Hovered or open, they come out further. */
-.sleeve {
-  position: fixed; bottom: 0; z-index: 9; height: 60px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
-  padding: 0 24px 8px 20px; border-radius: 20px 20px 0 0; font: 600 17px/1 var(--text);
-  box-shadow: 0 -10px 30px rgb(0 0 0 / 0.35); transform: translateY(10px);
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s; animation: sleeve-in 0.6s 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards;
-}
-.sleeve:hover, .sleeve[aria-expanded='true'] { transform: translateY(0); }
-@keyframes sleeve-in { from { transform: translateY(100%); } }
-.sleeve i { font-style: normal; display: inline-block; transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-.fab { right: 32px; background: var(--enamel); color: var(--ground); }
-.fab i { font: 300 30px/1 var(--text); margin-top: -3px; }
-.fab.x i { transform: rotate(45deg); }
-.panned .fab:not(.take), .panned .level { opacity: 0; pointer-events: none; }
 .pform {
-  position: fixed; right: 32px; bottom: 60px; z-index: 8; width: 300px; display: grid; gap: 12px; padding: 20px;
+  position: fixed; left: 50%; translate: -50% 0; bottom: 68px; z-index: 8; width: 300px; display: grid; gap: 12px; padding: 20px;
   background: var(--plate); border: 1px solid var(--rule); border-radius: 14px; font: 500 16px/1.2 var(--text);
   box-shadow: 0 18px 48px rgb(0 0 0 / 0.5);
-  border-radius: 14px 14px 0 14px; transform-origin: calc(100% - 60px) calc(100% + 30px); animation: from-fab 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: 50% calc(100% + 30px); animation: from-fab 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes from-fab { from { transform: scale(0.12); opacity: 0; border-radius: 40px; } 40% { opacity: 1; } }
 .pform p { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -422,7 +426,6 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .lv .cross .air { stroke: var(--ground); stroke-width: 14; transition: stroke-width 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
 .lv .cross.push .air { stroke-width: 46; }
 .lv .cross .thru { stroke: var(--l); stroke-width: 6; }
-.fab.x { border-top-right-radius: 0; }
 
 /* Manifesto: the four levels as stops on one line, the biggest interchange first, the smallest halt last. */
 .page.manifesto ol { list-style: none; margin: 0; padding: 0 0 0 64px; max-width: 880px; position: relative; }
@@ -447,15 +450,6 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 /* One header: take a note at the left, the archive at the right. In the archive the link rides to the left
    edge, a back arrow beside it, and the board slides a page to the left underneath. */
 .board { --slide: 0.55s cubic-bezier(0.65, 0, 0.2, 1); overflow-x: clip; }
-.nhead { position: relative; height: 44px; margin-bottom: 22px; }
-.nhead button { font: 500 22px/44px var(--cond); color: var(--enamel); white-space: nowrap; }
-.nhead .arch-link { position: absolute; top: 0; left: 100%; translate: -100% 0; color: var(--muted); text-decoration: underline 2px; text-underline-offset: 7px; transition: left var(--slide), translate var(--slide), color 0.3s, text-decoration-color 0.3s; }
-.nhead .arch-link small { font-size: 14px; color: var(--dim); }
-.nhead .arch-link:hover { color: var(--enamel); }
-.nhead .back { position: absolute; left: 0; top: 0; width: 40px; text-align: left; opacity: 0; translate: 24px 0; pointer-events: none; transition: opacity 0.3s, translate var(--slide); }
-.board.arch .arch-link { left: 40px; translate: 0 0; color: var(--enamel); text-decoration-color: transparent; cursor: default; }
-.board.arch .back { opacity: 1; translate: 0 0; pointer-events: auto; transition-delay: 0.15s, 0s; }
-.board .back:hover { translate: -4px 0; }
 .board .track { display: flex; gap: 80px; width: 200%; transition: translate var(--slide); }
 .board .panel { width: 50%; flex: none; }
 
@@ -476,6 +470,10 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
   transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.35s, box-shadow 0.2s; outline: none; cursor: default;
 }
 .tile:hover, .tile:focus-visible { box-shadow: inset 0 0 0 2px #ffffff2e; }
+/* The tile drags whole: its text is not selected, and a long press on a phone gives no text callout. */
+.tile[draggable='true'] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.tile.drag { opacity: 0.35; }
+.tile.over { box-shadow: inset 0 0 0 3px var(--enamel); }
 .tile.press { transform: perspective(700px) rotateX(var(--tx)) rotateY(var(--ty)) scale(0.97); transition-duration: 0.1s; }
 .tile h3 { margin: 0 34px 8px 0; font: var(--wb, 700) 22px/1.15 var(--cond); }
 .tile .rt { max-height: 340px; overflow: hidden; font-size: 16px; }
@@ -502,6 +500,7 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .rt ul { list-style: none; }
 .rt li { position: relative; }
 .rt ul:not(.check) > li::before { content: ''; position: absolute; left: -17px; top: 0.6em; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.rt ul ul:not(.check) > li::before { background: none; border: 1.5px solid currentColor; box-sizing: border-box; }
 .rt ul.check { padding-left: 30px; }
 .rt ul.check > li { transition: color 0.25s, opacity 0.25s; }
 .rt ul.check > li::before { content: ''; position: absolute; left: -30px; top: 0.22em; width: 18px; height: 18px; box-sizing: border-box; border: 2px solid currentColor; cursor: pointer; transition: background 0.2s, border-color 0.2s, scale 0.15s; }
@@ -522,7 +521,7 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .sheet-note::backdrop, .attached::backdrop { background: #08090acc; animation: fade 0.3s; }
 @keyframes turn-in { from { opacity: 0; transform: perspective(1000px) rotateX(-14deg) translateY(28px); } }
 @keyframes fade { from { opacity: 0; } }
-.sheet-note .in { flex: 1; overflow: auto; padding: 24px 26px 12px; }
+.sheet-note .in { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 24px 26px 12px; }
 .sheet-note .nt { width: 100%; margin-bottom: 12px; padding: 0; border: 0; background: none; outline: none; font: var(--wb, 700) 28px/1.15 var(--cond); color: var(--enamel); }
 .sheet-note .nt::placeholder { color: var(--dim); }
 .ed-wrap { position: relative; }
@@ -556,29 +555,31 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .lv .notes-link:hover span { translate: 4px 0; }
 
 /* What just happened, and Undo. */
-.toast { inset: auto auto 28px 28px; margin: 0; padding: 12px 12px 12px 18px; border: 0; display: flex; align-items: center; gap: 18px; background: var(--enamel); color: var(--ground); font: 500 16px/1 var(--text); animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.25, 1); }
+.toast { inset: auto auto 76px 28px; margin: 0; padding: 12px 12px 12px 18px; border: 0; display: flex; align-items: center; gap: 18px; background: var(--enamel); color: var(--ground); font: 500 16px/1 var(--text); animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.25, 1); }
 .toast button { padding: 8px 12px; font-weight: 700; color: var(--ground); }
 .toast button:hover { background: #0001; }
 @keyframes toast-in { from { opacity: 0; translate: 0 18px; } }
-::view-transition-group(*) { animation-duration: 0.32s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
-@media (prefers-reduced-motion: reduce) { .tile, .tile.press { transform: none; } .sheet-note[open], .attached[open], .toast { animation: none; } }
+/* A note that leaves sinks and fades in place; the others close the gap just after; a note that comes rises in. */
+::view-transition-group(*) { animation-duration: 0.4s; animation-delay: 0.08s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(*):only-child { animation: tile-out 0.2s cubic-bezier(0.4, 0, 1, 1) both; }
+::view-transition-new(*):only-child { animation: tile-in 0.32s 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes tile-out { to { opacity: 0; scale: 0.86; } }
+@keyframes tile-in { from { opacity: 0; scale: 0.92; } }
+@media (prefers-reduced-motion: reduce) {
+  .tile, .tile.press { transform: none; } .sheet-note[open], .attached[open], .toast { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}
 
 /* What a change will do once the event is closed: said quietly, under the fields. */
 .lv .heads-up { margin: 4px 0 0 calc(var(--rail) - 20px + var(--track)); font: italic 400 15px/1.4 var(--text); color: #e0b25a; animation: fade 0.3s; }
 
-/* Take a note: the notes' sleeve, riding with its page; gone while the archive is open. */
-.sleeve.take { translate: calc((var(--at) - var(--pan)) * 100vw) 0; transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s; }
-.sleeve.take.gone { opacity: 0; }
 
-/* Pages, left to right: the fixed ones dim, the movable ones with arrows to swap places. */
+/* Pages, left to right. */
 .settings .order { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .settings .order li { display: flex; align-items: center; gap: 2px; padding: 0 4px; height: 44px; background: #1b1e22; font: var(--wb, 700) 20px/1 var(--cond); }
 .settings .order li span { padding: 0 10px; }
 .settings .order li.fixed { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--rule); }
 .settings .order li + li::before { content: ''; position: relative; left: -9px; width: 8px; height: 4px; margin-right: -8px; background: var(--rule); }
-.settings .order button { width: 30px; height: 34px; font: 400 22px/1 var(--text); color: var(--muted); transition: background 0.15s, color 0.15s; }
-.settings .order button:hover:not(:disabled) { background: #ffffff1a; color: var(--enamel); }
-.settings .order button:disabled { opacity: 0.25; }
 
 /* ?rec: the recorder's badge, top left, above everything. */
 .rec { position: fixed; z-index: 99; top: 12px; left: 12px; display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; background: #2a0d0d; color: #ffb4b4; font: 600 14px/1 var(--text); box-shadow: 0 0 0 1px #ff5a5a55; }
@@ -618,14 +619,6 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .lv .mon { position: absolute; left: 28px; top: 6px; z-index: 2; font: 600 22px/1 var(--cond); letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
 .lv .wrap > .mon.float { z-index: 4; }
 .lv .since { position: absolute; left: calc(var(--rail) - 64px); bottom: 3px; translate: -100% 0; font: 500 12px/1 var(--cond); font-variant-numeric: tabular-nums; color: var(--dim); pointer-events: none; }
-.ruler-key { position: fixed; right: 32px; top: 190px; z-index: 4; display: flex; flex-direction: column; align-items: flex-end; gap: 9px; margin: 0; font: 500 13px/1 var(--cond); color: var(--dim); pointer-events: none; }
-.ruler-key span { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 7px; }
-.ruler-key i { display: inline-block; height: 1px; background: color-mix(in srgb, var(--enamel) 70%, transparent); }
-.ruler-key .empty { width: 12px; background: color-mix(in srgb, var(--enamel) 30%, transparent); }
-.ruler-key .event { width: 14px; }
-.ruler-key .week { width: 30px; background: color-mix(in srgb, var(--enamel) 45%, transparent); }
-.ruler-key .year { width: 48px; height: 2px; background: var(--enamel); }
-.ruler-key .month { width: 48px; }
 .lv .pre-ticks { stroke: color-mix(in srgb, var(--enamel) 22%, transparent); stroke-width: 1; fill: none; }
 .lv .incoming circle { fill: var(--ground); stroke: var(--l); stroke-width: 4; }
 .timegrid { display: grid; grid-template-columns: minmax(130px, auto) auto auto auto; gap: 12px 24px; align-items: center; justify-items: start; margin-top: 14px; }
@@ -639,3 +632,9 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .lv.t-text .since { font-size: 13px; color: var(--muted); }
 .lv .wk { font: 500 12px/1 var(--cond); letter-spacing: 0.02em; color: var(--dim); }
 .lv .cday .wk { margin-right: 14px; }
+
+.row-month { display: none; }
+.device-view { display: flex; flex-wrap: wrap; gap: 14px; }
+.device-view label { display: grid; gap: 6px; color: var(--muted); min-width: 0; max-width: 100%; }
+.device-view select { max-width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--plate); color: var(--enamel); font: inherit; }
+.device-settings-button { position: fixed; z-index: 8; left: max(10px, env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); width: 44px; height: 44px; text-align: center; border-radius: 50%; border: 1px solid var(--rule); background: var(--ground); color: var(--enamel); font: 500 21px/1 system-ui; }

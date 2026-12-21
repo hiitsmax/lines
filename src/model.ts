@@ -186,3 +186,10 @@ export const periodsOf = (id: string, mine: Period[] = [], seed = true) => {
   }
   return ps
 }
+
+// When an event happens, in words: its rhythm if it recurs, then its time (weekdays · 09:30).
+export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+export const rhythm = (e: Pick<LifeEvent, 'repeat' | 'time'>) => [
+  e.repeat?.length && (e.repeat.length === 7 ? 'every day' : e.repeat.join() === '1,2,3,4,5' ? 'weekdays' : e.repeat.map(d => DAYS[d - 1]).join(', ')),
+  e.time,
+].filter(Boolean).join(' · ')

@@ -7,9 +7,9 @@ import { center, mark, morph, restore, rowAt, shot, toOggi, type Anchor } from '
 import { lanesFor, P, PG, PHONE, previewOf, S, spansOf, TR, Z, type Joint, type Pt, type Track } from './geometry.ts'
 import { useDrawLoop, useGapTween, useMonthFloat, type Drag } from './hooks.ts'
 import type { Nb } from './Inset.tsx'
-import { Ghost, Levels } from './parts.tsx'
+import { Ghost } from './parts.tsx'
 import { drawRows } from './rows.tsx'
-import { anchorIndex, dayN, monthLane, placeRows, rowOf, spaceOf, timeOf, toDesc, UNITS } from './time.ts'
+import { anchorIndex, dayN, monthLane, placeRows, rowOf, spaceOf, timeOf, toDesc } from './time.ts'
 import { drawTracks, type TracksView } from './tracks.tsx'
 import { usePinch, type Move } from './usePinch.ts'
 
@@ -27,10 +27,12 @@ interface LineViewProps {
   ver: object
   editEvent: (id: string, v: Partial<LifeEvent>) => void
   nb: Nb
+  // The app bar (App) picks a level through this.
+  pickRef: RefObject<(d: number) => void>
 }
 
 // A place on the map: home (every path) or a path (its sub-paths), at one level of detail.
-export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs, mine, edit, draft, ver, editEvent, nb }: LineViewProps) {
+export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs, mine, edit, draft, ver, editEvent, nb, pickRef }: LineViewProps) {
   const node = byId[route.at(-1)!]
   const home = route.length === 1
   const focus = useRef<Anchor | null | undefined>(anchor.current)
@@ -152,6 +154,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
     return near && { c: cols[near[1]], x: left + X(near[1], i) }
   }
   // The hover's room closes in the same render as the new level, so the anchor is placed where it will stay.
+  pickRef.current = d => { if (d !== detail) more(d, center()) }
   const more = (d: number, a: Anchor | null | undefined) => { shot(); focus.current = a; gapRef.current = {}; setGaps({}); setHover(null); setPin(null); setDetail(d); return true }
   const toHome = (a: Anchor) => { go(['vita'], { ...a, x: svgX().left + TR }); return true }
   // A pinch keeps one anchor from start to end: the event it began on, the same one its preview holds still.
@@ -200,7 +203,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
   const dir = s > 1 ? 1 : s < 1 ? -1 : 0
   const toLevel = dir !== 0 && pa?.dir === dir && pa.level
   const p = !toLevel ? 0 : dir > 0 ? Math.min(1, (s - 1) / 0.45) : Math.min(1, (1 - s) / 0.3)
-  const H = rowOf(cfg, detail) * (toLevel ? 1 : s)
+  const H = rowOf(cfg, detail, PHONE) * (toLevel ? 1 : s)
   const Y = placeRows(space, H)
   const d2 = toLevel ? detail + dir : null
   const next = useMemo(() => previewOf(d2, desc, cfg, route, prefs, lvl, held), [d2, desc, route, prefs, ver, held, cfg])
@@ -378,15 +381,8 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
         {/* The rows don't change with zoom (their height comes from --row), so a pinch or a line's slide
             redraws only the tracks above, not every row. */}
         {useMemo(() => drawRows({ desc, ai, off, cfg, space, route, go, setLit, pin, at, hover, gaps, shut, pinned, setHeld, setPin, enter, leave,
-          editEvent, insetRef, hidesOf, prefs, setPrefs, nb }), [desc, ai, pin, at, hover, gaps, prefs, route, cols, detail, nb, editEvent, go, space, cfg])}
+          editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine }), [desc, ai, pin, at, hover, gaps, prefs, route, cols, detail, nb, editEvent, go, space, cfg, mine])}
       </div>
-      {cfg.dividers && cfg.empty !== 'text' && (
-        <p className="ruler-key" aria-hidden="true">
-          {cfg.dividers === 'day' && (cfg.empty === 'calendar' || cfg.empty === 'compressed') && <span><i className="empty" />day</span>}
-          {UNITS.slice(Math.max(1, UNITS.indexOf(cfg.dividers))).map(u => <span key={u}><i className={u} />new {u}</span>)}
-        </p>
-      )}
-      <Levels detail={detail} pick={d => d !== detail && more(d, center())} />
     </main>
   )
 }

@@ -10,3 +10,5 @@ server/__pycache__/
 relay/.run/
 phone/build/
 phone/dist/
+.next/
+next-env.d.ts

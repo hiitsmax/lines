@@ -2,38 +2,47 @@
    the dates in a slim column, titles on up to two lines, every page one column. Fingers: one sideways turns the
    pages (swipe.ts), two pinch the line (usePinch.ts); here the line keeps them from zooming the page. */
 @media (max-width: 600px) {
-  html, body { overflow-x: clip; }
+  :root { --head: calc(16px + env(safe-area-inset-top) + 9vw + 28px); }
+  html, body { overflow-x: clip; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* The pages' big titles, under the top band. */
-  .ghost { top: calc(56px + env(safe-area-inset-top)); }
-  .page-ghost { font-size: 34vw; }
+  .ghost { top: calc(16px + env(safe-area-inset-top)); padding-left: 16px; }
+  .page-ghost { font-size: 9vw; }
   main.home { touch-action: pan-y; }
   .page { touch-action: pan-y pinch-zoom; }
   /* Under 16 px, iOS zooms into a field when it takes focus. */
   input, select, textarea, .field, .prow .till input, .opening input, .settings .shown input { font-size: 16px; }
 
   /* The line: a 60 px date column, the lines, the titles. */
-  .home { --rail: 90px; padding: 34vh 0 46vh; }
+  .home { --rail: 90px; padding: var(--head) 0 46vh; }
   .lv { --rw: 80px; }
-  .lv .when { padding-right: 16px; grid-auto-flow: row; justify-items: end; gap: 3px; font-size: 14px; }
-  .home .when b { font-size: 22px; letter-spacing: -0.02em; }
+  .lv .when { grid-column: 1; width: 100%; min-width: 0; padding: 0 9px 0 5px; grid-auto-flow: row; justify-items: end; gap: 2px; font-size: 13px; line-height: 1.05; }
+  .lv .when b { font-size: 21px; line-height: 1; letter-spacing: -0.02em; }
+  .lv .when-date { max-width: 100%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+  /* A year and its day are stacked in one column; inline month labels cannot paint over the year. */
+  .lv .item > .mon, .lv .wrap > .mon.float { display: none; }
+  .lv .when .row-month { display: inline; }
   .home .pips { display: none; }
-  .home .name { gap: 6px; padding: 6px 0; font-size: 20px; line-height: 1.05; }
+  .home .name { gap: 4px; padding: 2px 0; font-size: 20px; line-height: 1.1; }
   .home .item.big .name { font-size: 22px; }
+  .lv.t-calendar .name { font-size: 20px; padding-block: 2px; }
+  .lv.t-calendar .item.big .name { font-size: 22px; }
+  .lv.t-calendar .when b { font-size: 21px; }
   .home .item.ch .name { font-size: 26px; }
   /* Below 120 px of room a big title steps down to the normal size; a word longer than the room breaks. */
   .lv .item > .name { grid-column: 4; justify-self: stretch; container-type: inline-size; }
   @container (max-width: 120px) { .home .item.big .name .title, .home .item.ch .name .title { font-size: 20px; } }
-  .lv .name .title { overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; padding-right: 10px; }
-  .home .item.oggi .name { flex-wrap: wrap; gap: 2px 10px; font-size: 26px; }
+  .lv .name .title { overflow-wrap: anywhere; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; padding: 0 10px 0.15em 0; margin: 0 0 -0.15em; text-wrap: wrap; }
+  .home .item.oggi .name, .lv.t-calendar .item.oggi .name { flex-wrap: wrap; gap: 2px 8px; font-size: 24px; }
   .home .item.oggi small { font-size: 14px; }
   .home .chapter { padding-left: calc(var(--rail) + 20px); }
   /* A row's details only once it is open. */
   .lv .item:not(.pinned) .hint { display: none; }
   .home .hint { white-space: normal; }
   /* The ruler, quieter: no week names, no key; the month's lane is small. */
-  .lv .wk, .lv .tick > small, .ruler-key { display: none; }
+  .lv .wk, .lv .tick > small { display: none; }
   .lv .tick.week { --len: 12px; }
-  .lv .mon { left: 8px; font-size: 13px; }
+  .lv .mon { left: 8px; font-size: 11px; }
+  .lv .cday.fold { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: right; height: auto; }
   .lv .since { left: calc(var(--rail) - 38px); font-size: 11px; }
   .lv .stop { stroke-width: 3.5; }
   .lv .period .edge { stroke-width: 2; }
@@ -51,31 +60,18 @@
   .lv .heads-up { margin-left: 16px; margin-right: 16px; }
   .lv .name.editing { padding-right: 14px; }
 
-  /* Where you are and the level: small, top right; the level shows only itself until tapped (parts.tsx, Levels). */
-  /* One band across the top, in the ground's colour: where you are on the left, the level on the right. The line
-     runs under it and fades out at its edge. */
-  .crumbs {
-    left: 0; right: 0; top: 0; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0;
-    align-items: center; gap: 0; background: var(--ground); font-size: 17px;
-  }
-  .crumbs::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 12px; background: linear-gradient(var(--ground), transparent); pointer-events: none; }
-  .crumbs button { padding: 12px 6px; }
-  .crumbs button + button::before { margin-right: 8px; }
-  .crumbs button:not(:nth-last-child(-n + 2)) { display: none; }
-  .level { right: 6px; top: calc(6px + env(safe-area-inset-top)); z-index: 5; gap: 0; font-size: 17px; pointer-events: auto; }
-  .level button { min-height: 44px; padding: 0 10px; transition: color 0.25s, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
-  .level [aria-current]::after { margin-top: 1px; }
-  .level:not(.open) button:not([aria-current]) { display: none; }
-  .level.open { padding: 4px 0; background: var(--ground); box-shadow: 0 12px 30px rgb(0 0 0 / 0.6); }
+  /* The app bar: the path keeps only its last two places. */
+  .appbar { padding-inline: 16px; gap: 12px; font-size: 15px; }
+  .appbar nav { gap: 10px; }
+  .appbar .crumbs button + button::before { margin-right: 10px; }
+  .appbar .crumbs button:not(:nth-last-child(-n + 2)) { display: none; }
 
-  /* Actions: the sleeve and its form, a sheet across the bottom. */
-  .fab { right: 16px; }
-  .sleeve { height: 56px; }
-  .pform { left: 12px; right: 12px; bottom: 56px; width: auto; }
-  .toast { inset: auto 12px 16px 12px; }
+  /* Actions: the period's form, a sheet across the bottom. */
+  .pform { left: 12px; right: 12px; translate: none; bottom: calc(68px + env(safe-area-inset-bottom)); width: auto; }
+  .toast { inset: auto 12px calc(68px + env(safe-area-inset-bottom)) 12px; }
 
   /* Pages: one column, the screen's width. */
-  .page { padding: 30vh 20px 96px; }
+  .page { padding: var(--head) 20px 96px; }
   .settings > section { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 24px 0 30px; }
   .prow.phead, .prow .since { display: none; }
   .prow { grid-template-columns: 36px minmax(0, 1fr) 24px 32px 32px; gap: 4px; }
@@ -96,9 +92,6 @@
   .settings .addid input, .settings .shown input { width: 100%; min-width: 0; }
   .settings .irow-id { grid-template-columns: minmax(0, 1fr) auto; }
   .settings .activity li { grid-template-columns: 90px 1fr; }
-  .bullets { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .bullets li button { padding: 12px 0; }
-  .nhead .arch-link { min-height: 44px; }
   .tiles { columns: 1; }
   /* A tile's tools live in the open note (a tap opens it); only the pin stays on the tile. */
   .tile { padding-bottom: 18px; }
@@ -121,3 +114,4 @@
   .home .line:has(.name:hover) .item:not(:has(.name:hover)) > .name { opacity: 1; }
   .home .item:has(.name:hover) .name, .home .item:has(.name:hover) .when b { transform: none; }
 }
+

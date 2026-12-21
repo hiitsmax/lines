@@ -23,7 +23,8 @@ export interface PathsCfg {
   removed?: string[]
 }
 
-// An event. w: 1 routine, 2 notable, 3 milestone. mind: in mind, not yet done.
+// An event. w: 1 routine, 2 notable, 3 milestone. mind: in mind, not yet done. period: the period it belongs to.
+// repeat: the weekdays it recurs on.
 export interface LifeEvent {
   id: string
   date: string
@@ -33,6 +34,8 @@ export interface LifeEvent {
   mind: boolean
   end?: string
   time?: string
+  period?: string | number
+  repeat?: number[] // it recurs on these weekdays (1 Mon … 7 Sun): each time is its own event
 }
 
 // A period: a named stretch of one path.
@@ -61,20 +64,6 @@ export interface PeriodDraft {
   name: string
   from: string
   to: string | null
-}
-
-// Bullets: lists of items, each with an optional deadline.
-export interface TodoItem {
-  id: number
-  title: string
-  date: string | null
-  done: boolean
-}
-export interface TodoList {
-  id: number
-  name: string
-  items: TodoItem[]
-  color?: string
 }
 
 // A note: a title and rich text (HTML) with #tags and @references.
@@ -107,7 +96,6 @@ export interface Slot {
 export interface Prefs {
   kinds: Record<number, number>
   over: Record<string, number>
-  order?: string[]
   allPaths?: boolean
   cats?: Category[]
   cat?: Record<string, string>

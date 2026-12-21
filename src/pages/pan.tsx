@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 // ?rec in the address: every wheel event and every paging decision is kept, to save as a file and read what a
 // real trackpad sends. Nothing is kept without it.
@@ -7,7 +7,7 @@ export const rec = (type: string, o: object) => REC?.push({ t: +performance.now(
 // Where the pages are, and the only elements a swipe moves. --pan is set on each of them, never on <html>:
 // a change on the root would restyle all of the line's thousands of elements every frame.
 export let PAN = 0
-const MOVERS = 'main.home .wrap, main.home .ghost, .levels, .crumbs, .page, .page-ghost, .sleeve.take'
+const MOVERS = 'main.home .wrap, main.home .ghost, .page, .page-ghost'
 export const setPanVar = (p: number) => { PAN = p; for (const el of document.querySelectorAll<HTMLElement>(MOVERS)) el.style.setProperty('--pan', String(p)) }
 export function RecBadge() {
   const [n, setN] = useState(0)
@@ -24,5 +24,14 @@ export function RecBadge() {
       <button onClick={save}>Save</button>
       <button onClick={() => { REC!.length = 0; setN(0) }}>Clear</button>
     </div>
+  )
+}
+
+export function Page({ at, name, open, children }: { at: number; name: string; open: boolean; children: ReactNode }) {
+  return (
+    <>
+      <p className="ghost page-ghost" style={{ '--x': `var(--x${at})`, '--at': at }} aria-hidden="true">{name}</p>
+      <section className={`page ${name}`} style={{ '--at': at }} aria-label={name} aria-hidden={!open} inert={!open}>{children}</section>
+    </>
   )
 }

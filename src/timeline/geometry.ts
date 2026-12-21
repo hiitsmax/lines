@@ -56,7 +56,7 @@ export const previewOf = (d2: number | null, desc: DescRow[], cfg: ReturnType<ty
   const c2 = timeOf(prefs, d2)
   const desc2 = toDesc(buildView(route, 'e', e => lvl(e) <= d2 + 1, held).rows)
   const sp2 = spaceOf(desc2, c2)
-  const Y2 = placeRows(sp2, rowOf(c2, d2))
+  const Y2 = placeRows(sp2, rowOf(c2, d2, PHONE))
   const at = new Map(desc2.flatMap((r, j): [string, number][] => (r.oggi ? [['oggi', j]] : r.events.map(e => [e.id, j]))))
   const of = desc.map(r => at.get(r.oggi ? 'oggi' : r.top.id))
   // A row that stays lands on its new place; one that goes folds into the next older row that stays.
@@ -66,7 +66,7 @@ export const previewOf = (d2: number | null, desc: DescRow[], cfg: ReturnType<ty
   const incoming = desc2.flatMap((r, j) => (taken.has(j) || r.oggi || r.date === HORIZON ? [] : [{ r, y: Y2.y[j] }]))
   // The day ticks the next level adds, where it has empty days and this one has none.
   const ticks = c2.dividers === 'day' && c2.empty !== cfg.empty
-    ? sp2.flatMap((g, j) => (g && !g.fold && g.p >= 4 ? Array.from({ length: g.n }, (_, k) => Y2.y[j] + rowOf(c2, d2) / 2 + (k + 0.5) * g.p) : [])) : []
+    ? sp2.flatMap((g, j) => (g && !g.fold && g.p >= 4 ? Array.from({ length: g.n }, (_, k) => Y2.y[j] + rowOf(c2, d2, PHONE) / 2 + (k + 0.5) * g.p) : [])) : []
   return { to, gone: of.map(j => j == null), kept, incoming, ticks, empty: sp2.some(Boolean) }
 }
 

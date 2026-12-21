@@ -1,6 +1,6 @@
 // A store of the fictional demo life (src/data.ts) in the server's schema, for the checks. Synthetic data only.
 import { DatabaseSync } from 'node:sqlite'
-import { EVENTS, LINES, NOTES, PERIODS, TODOS } from '../src/data.ts'
+import { EVENTS, LINES, NOTES, PERIODS } from '../src/data.ts'
 
 export function makeDemoStore(path: string, audits = 1, prefs: object = {}) {
   const db = new DatabaseSync(path)
@@ -10,7 +10,7 @@ export function makeDemoStore(path: string, audits = 1, prefs: object = {}) {
   const docs = {
     paths: { added: LINES.filter(l => l.id !== 'vita'), edit: {}, removed: [] },
     events: Object.fromEntries(EVENTS.map(({ id, ...e }) => [String(id), e])),
-    periods: PERIODS, prefs, todos: TODOS, notes: NOTES,
+    periods: PERIODS, prefs, notes: NOTES,
   }
   for (const [k, v] of Object.entries(docs)) db.prepare('insert into docs values(?, ?, 1, 0, null)').run(k, JSON.stringify(v))
   for (let i = 0; i < audits; i++) db.prepare("insert into audit(at, via, doc, changes) values(0, 'test', 'events', '[]')").run()
