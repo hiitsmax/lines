@@ -75,7 +75,14 @@ export interface Note {
   pin?: boolean
   arch?: boolean
   color?: string
+  by?: string // who edited it last: 'me' (in the app) or an identity's id (over MCP)
+  hu?: HeadsUp
 }
+
+// One line an agent leaves on a note. A note has one: a new one replaces it. Seen once the note was opened and closed.
+export interface HeadsUp { by: string; text: string; at: number; seen?: boolean }
+// Whoever writes in Lines, as the others see them. pic: an icon of src/faces.json or a data: image.
+export interface Person { name: string; pic?: string | null }
 
 // Settings.
 export interface Category {

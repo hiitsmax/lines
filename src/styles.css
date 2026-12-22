@@ -462,11 +462,13 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .notes .tags small { font-size: 12px; opacity: 0.6; }
 .notes .group { margin: 8px 0 12px; font: 600 13px/1 var(--text); letter-spacing: 0.12em; text-transform: uppercase; color: var(--dim); }
 .notes .empty, .attached .empty { color: var(--dim); font-size: 17px; }
-.tiles { columns: 4 250px; column-gap: 12px; margin-bottom: 28px; }
+.tiles { columns: 4 250px; column-gap: 12px; margin-bottom: 16px; }
 
 .tile {
   --c: var(--tile, #1b1e22);
-  position: relative; break-inside: avoid; margin: 0 0 12px; padding: 16px 18px 50px; background: var(--c); color: var(--enamel);
+  position: relative; break-inside: avoid; margin: 0; padding: 16px 18px 50px; background: var(--c) padding-box;
+  border: 0 solid transparent; border-bottom-width: 12px; /* the gap: WebKit carries a margin into the next column */
+  color: var(--enamel);
   transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.35s, box-shadow 0.2s; outline: none; cursor: default;
 }
 .tile:hover, .tile:focus-visible { box-shadow: inset 0 0 0 2px #ffffff2e; }
@@ -491,6 +493,46 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .acts .sw[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--enamel); }
 .acts .sw:hover { background: var(--sw); scale: 1.15; }
 @keyframes sw-in { from { scale: 0; } }
+
+/* An agent's heads-up: a tab as wide as the note, half above its top edge, round only on top. It starts as a piece of the card and rises out of its edge. */
+.face { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; background: var(--ground); color: var(--enamel); font: 700 15px/1 var(--text); }
+.face svg { width: 100%; height: 100%; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.bubble { position: absolute; z-index: 1; top: -17px; left: 0; right: 0; box-sizing: border-box; height: 34px; display: flex; align-items: center; margin: 0; padding: 3px; border-radius: 17px 17px 0 0; background: var(--enamel); color: var(--ground); font: 600 15px/28px var(--text); animation: tab-out 0.5s 0.4s backwards cubic-bezier(0.3, 0.9, 0.3, 1); }
+.bubble .face { animation: face-in 0.4s 0.6s backwards cubic-bezier(0.3, 1.6, 0.5, 1); }
+.bubble .win { flex: 1; min-width: 0; margin-right: 11px; overflow: hidden; white-space: nowrap; animation: fade 0.3s 0.7s backwards; }
+.bubble .belt { display: inline-flex; }
+.bubble .belt span { padding: 0 4px 0 9px; }
+.bubble.run .win { mask-image: linear-gradient(90deg, #0000, #000 9px calc(100% - 18px), #0000); }
+.bubble.run .belt span { padding-right: 36px; }
+.bubble.run .belt { animation: belt var(--d) 1.1s linear infinite; }
+.tile:hover .belt, .bubble:hover .belt { animation-play-state: paused; }
+/* The half above the edge is a transparent border of the tile, not a margin: columns cut what sticks out.
+   The note first shows as if there were no heads-up; then its card goes down to make room, and the tab stays up.
+   Read, it comes back up. With layout, not a View Transition: the text moves down whole, with no cross-fade. */
+.tile.unread { border-top-width: 17px; padding-top: 30px; animation: room 0.5s 0.4s backwards cubic-bezier(0.3, 0.9, 0.3, 1); }
+.tile.unread .pin { top: 22px; animation: room-pin 0.5s 0.4s backwards cubic-bezier(0.3, 0.9, 0.3, 1); }
+.tile:not(.unread) { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.35s, box-shadow 0.2s, border-top-width 0.4s, padding-top 0.4s; }
+.board.wait .unread, .board.wait .unread * { animation-play-state: paused; }
+@keyframes room { from { border-top-width: 0; padding-top: 16px; } }
+@keyframes room-pin { from { top: 8px; } }
+.sheet-note { overflow: visible; }
+.sheet-note .bubble + .in { padding-top: 38px; animation: room-in 0.5s 0.4s backwards cubic-bezier(0.3, 0.9, 0.3, 1); }
+@keyframes room-in { from { padding-top: 24px; } }
+@keyframes face-in { from { width: 0; height: 0; margin: 14px; } }
+@keyframes tab-out { from { top: 0; height: 17px; border-radius: 0; background: var(--c); } }
+@keyframes belt { 0%, 8% { translate: 0; } 100% { translate: -50%; } }
+
+/* A note's history, over "Edited by": the heads-ups in full, the edits small between them. */
+.log { position: fixed; inset: auto; width: min(380px, calc(100vw - 16px)); margin: 0; padding: 14px 16px; border: 0; overflow: auto; background: #23272c; color: var(--enamel); box-shadow: 0 14px 40px #000b; text-align: left; animation: fade 0.2s; }
+.log h4 { margin: 0 0 10px; font: var(--wb, 700) 20px/1.1 var(--cond); }
+.log ol { list-style: none; margin: 0; padding: 0; }
+.log li { display: flex; gap: 10px; align-items: center; padding: 5px 0; }
+.log li.hu { align-items: flex-start; padding: 8px 0; }
+.log li:not(.hu) .face { width: 20px; height: 20px; margin: 0 4px; font-size: 11px; }
+.log p { margin: 0; min-width: 0; }
+.log b { display: block; margin-bottom: 2px; font: 600 15px/1.35 var(--text); overflow-wrap: anywhere; }
+.log small { color: var(--muted); font: 400 13px/1.3 var(--text); }
 
 /* Rich text, the same in a tile and in the open note. Lists keep the line's round stops as bullets. */
 .rt { font: 400 17px/1.5 var(--text); color: color-mix(in srgb, var(--enamel) 84%, transparent); overflow-wrap: anywhere; }
@@ -533,7 +575,14 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .sheet-note .tools { display: flex; gap: 1px; }
 .sheet-note .tools button { min-width: 32px; font: 15px/1 var(--text); }
 .sheet-note .acts { display: flex; gap: 1px; }
-.sheet-note footer small { margin-left: auto; color: var(--dim); font-size: 13px; }
+/* The last row, at the right: the last heads-up and who edited the note. */
+.edited { order: 1; flex: 1 1 100%; display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 0; height: 24px; padding: 0 16px 4px; color: color-mix(in srgb, var(--enamel) 72%, transparent); font: 400 13px/1.3 var(--text); }
+.edited:hover span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.sheet-note footer .shut { margin-left: auto; }
+.edited .face { width: 20px; height: 20px; font-size: 11px; }
+.edited q { quotes: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--enamel); }
+.edited q + span { flex: none; }
+.edited q + span::before { content: '· '; }
 .sheet-note .shut, .attached .shut, .attached .t { padding: 9px 16px; font: 600 15px/1 var(--text); color: var(--enamel); transition: background 0.15s; }
 .sheet-note .shut:hover, .attached .shut:hover, .attached .t:hover { background: #ffffff1f; }
 
@@ -559,6 +608,8 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .toast button { padding: 8px 12px; font-weight: 700; color: var(--ground); }
 .toast button:hover { background: #0001; }
 @keyframes toast-in { from { opacity: 0; translate: 0 18px; } }
+.appbar { view-transition-name: bar; } .toast { view-transition-name: toast; }
+::view-transition-group(bar), ::view-transition-group(toast) { z-index: 1; } /* above the moving tiles */
 /* A note that leaves sinks and fades in place; the others close the gap just after; a note that comes rises in. */
 ::view-transition-group(*) { animation-duration: 0.4s; animation-delay: 0.08s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 ::view-transition-old(*):only-child { animation: tile-out 0.2s cubic-bezier(0.4, 0, 1, 1) both; }
@@ -566,7 +617,8 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes tile-out { to { opacity: 0; scale: 0.86; } }
 @keyframes tile-in { from { opacity: 0; scale: 0.92; } }
 @media (prefers-reduced-motion: reduce) {
-  .tile, .tile.press { transform: none; } .sheet-note[open], .attached[open], .toast { animation: none; }
+  .bubble, .bubble .face, .bubble .win, .bubble.run .belt, .sheet-note .bubble + .in, .tile.unread, .tile.unread .pin { animation: none; } .bubble.run { height: auto; top: 0; translate: 0 -17px; } .bubble .win { white-space: normal; line-height: 1.3; } .bubble [aria-hidden] { display: none; }
+  .tile, .tile.press { transform: none; } .tile:not(.unread) { transition: none; } .sheet-note[open], .attached[open], .toast { animation: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
 }
 
@@ -663,3 +715,4 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .lv .here::after { content: ''; position: absolute; top: -1px; left: calc(var(--rail) - 44px); right: 0; height: 2px; background: var(--here); }
 .lv .here b { position: absolute; left: calc(var(--rail) - 44px); translate: -100% -50%; padding: 3px 9px; border-radius: 999px; background: #b93432; color: #fff; font: 700 14px/1 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .lv .item.pinned .here { display: none; }
+

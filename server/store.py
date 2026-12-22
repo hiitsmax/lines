@@ -39,6 +39,11 @@ class Conflict(Exception):
     """The leaf changed since the writer read it."""
 
 
+def same_id(a, b):
+    """Ids as text; a note's id is a number, and 3 and 3.0 are the same note."""
+    return str(a).removesuffix(".0") == str(b).removesuffix(".0")
+
+
 def digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
@@ -88,6 +93,35 @@ def apply(value, changes):
     return value
 
 
+def merge_notes(now, was, to):
+    """The app sends all the notes at once. When another writer changed some meanwhile, keep both: note by note, field
+    by field. Only the same field of the same note, changed on both sides, is a Conflict."""
+    N, W, T = ({str(n["id"]).removesuffix(".0"): n for n in ns} for ns in (now, was, to))
+    out = [n for k, n in N.items() if k not in W and k not in T]  # added by the other writer: at the top, as ever
+    for k, mine in T.items():
+        old, cur = W.get(k), N.get(k)
+        if old is None or old == cur:
+            out.append(mine)
+        elif cur is None:
+            if mine != old:
+                raise Conflict([k])  # deleted there, changed here
+        else:
+            merged = dict(cur)
+            for f in old.keys() | mine.keys():
+                a, b, c = (x.get(f, _NONE) for x in (old, mine, cur))
+                if b == a or b == c or (f == "hu" and c != a):  # a new heads-up stays unread
+                    continue
+                if c != a and f not in ("at", "by"):
+                    raise Conflict([k, f])
+                merged.pop(f, None)
+                if b is not _NONE:
+                    merged[f] = b
+            out.append(merged)
+    if any(k not in T and N.get(k, W[k]) != W[k] for k in W):
+        raise Conflict([])  # deleted here, changed there
+    return out
+
+
 class Store:
     def __init__(self, path):
         self.db = sqlite3.connect(path, isolation_level=None, check_same_thread=False)
@@ -95,6 +129,8 @@ class Store:
         self.db.execute("pragma journal_mode=wal")
         self.db.execute("pragma foreign_keys=on")
         self.db.executescript(SCHEMA)
+        if "pic" not in {c["name"] for c in self.db.execute("pragma table_info(identities)")}:
+            self.db.execute("alter table identities add column pic text")  # an icon's name or a data: image
         self.listeners = []  # f(doc, audit_row) after each committed change
 
     def _tx(self):
@@ -146,7 +182,7 @@ class Store:
         iid = "id_" + uuid.uuid4().hex[:12]
         self._tx()
         try:
-            self.db.execute("insert into identities values(?, ?, ?, ?)", (iid, name, type, time.time()))
+            self.db.execute("insert into identities(id, name, type, created_at) values(?, ?, ?, ?)", (iid, name, type, time.time()))
             cid, key = self._key(iid, scopes)
             self._audit(actor, via, "identities", [{"path": [iid], "to": {"name": name, "type": type,
                                                                           "key": cid, "scopes": list(scopes)}}])
@@ -165,6 +201,18 @@ class Store:
         self.db.execute("update identities set name=? where id=?", (name, iid))
         self._audit(actor, via, "identities", [{"path": [iid, "name"], "from": old, "to": name}])
         self.db.execute("commit")
+
+    def set_pic(self, iid, pic, actor=None, via="admin"):
+        """pic: an icon's name, a data: image, or None. The audit says "image", never its bytes."""
+        short = lambda p: "image" if p and p.startswith("data:") else p
+        old = self.identity(iid)["pic"]
+        if pic == old:
+            return
+        self._tx()
+        self.db.execute("update identities set pic=? where id=?", (pic, iid))
+        aid = self._audit(actor, via, "identities", [{"path": [iid, "pic"], "from": short(old), "to": short(pic)}])
+        self.db.execute("commit")
+        return aid
 
     def new_key(self, iid, actor=None, via="admin", scopes=None):
         """Rotation: a new key, and every older key of this identity revoked. History keeps both."""
@@ -238,7 +286,13 @@ class Store:
             cur = self.get(doc)
             fresh = not self.db.execute("select 1 from docs where key=?", (doc,)).fetchone()
             if changes is not None:  # a never written document is absent at its root, not its default
-                new = apply(_NONE if fresh and all(not c["path"] for c in changes) else cur, changes)
+                try:
+                    new = apply(_NONE if fresh and all(not c["path"] for c in changes) else cur, changes)
+                except Conflict:
+                    c = changes[0]
+                    if doc != "notes" or c["path"] or not all(isinstance(c.get(k), list) for k in ("from", "to")):
+                        raise
+                    new = merge_notes(cur, c["from"], c["to"])
             else:
                 new = f(copy.deepcopy(cur))
             done = diff(cur, new)
@@ -278,6 +332,27 @@ class Store:
             (time.time(), last["identity_id"], last["credential_id"], last["request_id"], via, doc,
              json.dumps(merged, ensure_ascii=False))).lastrowid
 
+    def note_history(self, id, limit=30):
+        """What happened to one note, newest first, read from the audit: who, when, which fields (before, after)."""
+        # ponytail: every entry holds all the notes before and after; index by note if the audit gets long.
+        def pick(v):
+            return next((n for n in v if same_id(n.get("id"), id)), None) if isinstance(v, list) else None
+        out = []
+        for r in self.db.execute("select * from audit where doc='notes' order by id desc"):
+            for c in json.loads(r["changes"]):
+                a, b = pick(c.get("from")), pick(c.get("to"))
+                if a == b:
+                    continue
+                fields = {k: ((a or {}).get(k), (b or {}).get(k)) for k in ("title", "html", "color", "pin", "arch", "hu")
+                          if ((a or {}).get(k) or None) != ((b or {}).get(k) or None)}
+                if a and b and not fields:
+                    continue
+                out.append({"id": r["id"], "at": r["at"], "identity_id": r["identity_id"], "fields": fields,
+                            "did": "added" if a is None else "deleted" if b is None else "changed"})
+            if len(out) >= limit:
+                break
+        return out[:limit]
+
     def history(self, limit=50, doc=None, identity=None, since=0, before=None):
         q, args = "select a.*, i.name, i.type from audit a left join identities i on i.id=a.identity_id where a.id>?", [since]
         if doc:
@@ -314,4 +389,21 @@ if __name__ == "__main__":  # self-check: python store.py
     s.mutate("todos", None, me, "app", changes=[{"path": [], "to": [{"id": 1}]}])  # absent root, not []
     assert s.get("todos") == [{"id": 1}]
     assert diff({"x": [1]}, {"x": [1, 2]}) == [{"path": ["x"], "from": [1], "to": [1, 2]}]
+    # Two writers on the notes: other notes and other fields merge, the same field is a conflict, a new heads-up stays.
+    A, B = {"id": 1, "title": "a", "at": 1, "hu": {"text": "x"}}, {"id": 2, "title": "b"}
+    A2, new = {**A, "html": "h", "at": 2, "hu": {"text": "y"}}, {"id": 3}
+    read_ = {**A, "title": "A!", "at": 3, "hu": {"text": "x", "seen": True}}
+    assert merge_notes([new, A2, B], [A, B], [read_, B]) == [new, {**A2, "title": "A!", "at": 3}, B]
+    assert merge_notes([A2, B], [A, B], [A]) == [A2]  # deleted here, untouched there
+    for now, to in (([{**A, "title": "z"}], [{**A, "title": "A!"}]), ([], [read_]), ([A2], [])):
+        try:
+            merge_notes(now, [A], to)
+            raise AssertionError("must conflict")
+        except Conflict:
+            pass
+    s.mutate("notes", lambda _: [A], me, "mcp")
+    s.mutate("notes", lambda _: [{**A, "title": "t"}, B], me, "mcp")
+    assert [(h["did"], list(h["fields"])) for h in s.note_history(1)] == [("changed", ["title"]), ("added", ["title", "hu"])]
+    s.set_pic(iid, "data:image/png;base64,AAAA", me)
+    assert s.identity(iid)["pic"].startswith("data:") and "AAAA" not in json.dumps(s.history(1))
     print("store ok")

@@ -1,5 +1,5 @@
 /* Settings › Identities and Activity (src/settings/identities.tsx), in the settings' own band layout. */
-.settings .irow-id { display: grid; grid-template-columns: minmax(140px, 220px) 110px 1fr auto; align-items: center; gap: 12px; padding: 4px 0; }
+.settings .irow-id { display: grid; grid-template-columns: 40px minmax(140px, 220px) 110px 1fr auto; align-items: center; gap: 12px; padding: 4px 0; }
 .settings .irow-id .cname { font-weight: 600; }
 .settings small { color: var(--dim); font-size: 13px; font-variant-numeric: tabular-nums; }
 .settings .idents code { font-size: 13px; color: var(--muted); }
@@ -17,3 +17,18 @@
 .settings .activity { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .settings .activity li { display: grid; grid-template-columns: 120px 110px 1fr; gap: 12px; font-size: 14px; color: var(--muted); }
 .settings .activity b { color: var(--enamel); font-weight: 600; }
+.face-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: scale 0.15s; }
+.face-btn:hover, .faces button:hover .face { scale: 1.1; }
+.face-btn .face { width: 32px; height: 32px; }
+.faces { width: min(380px, 92vw); padding: 20px; border: 0; background: #23272c; color: var(--enamel); box-shadow: 0 30px 90px #000a; }
+.faces::backdrop { background: #08090acc; }
+.faces h4 { margin: 0 0 14px; font: var(--wb, 700) 24px/1.1 var(--cond); }
+.faces div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.faces div button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 50%; }
+.faces div .face { width: 44px; height: 44px; transition: scale 0.15s; }
+.faces [aria-pressed='true'] { box-shadow: 0 0 0 2px var(--enamel); }
+.faces p { margin: 12px 0 0; color: #ff8a80; font: 500 14px/1.4 var(--text); }
+.faces footer { display: flex; justify-content: space-between; margin-top: 18px; }
+.faces footer > * { padding: 9px 12px; font: 600 15px/1 var(--text); color: var(--enamel); cursor: pointer; }
+.faces footer > *:hover, .faces label:focus-within { background: #ffffff1f; }
+.faces input { position: absolute; opacity: 0; width: 1px; height: 1px; }

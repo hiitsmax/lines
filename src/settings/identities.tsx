@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { FacePicker } from '../faces.tsx'
 import { api } from '../storage.ts'
 import './identities.css'
 
@@ -8,7 +9,7 @@ const when = (t: number | null) => (t ? new Date(t * 1000).toLocaleString('en-GB
 
 // What the server answers (lines_server.py: identities, history).
 interface Key { hint: string; revoked_at: number | null; last_used_at: number | null }
-interface Identity { id: string; name: string; type: string; keys: Key[] }
+interface Identity { id: string; name: string; type: string; pic: string | null; keys: Key[] }
 interface Change { id: number; at: string; by: string; doc: string; summary: string[] }
 
 export function Identities({ open }: { open: boolean }) {
@@ -33,7 +34,7 @@ export function Identities({ open }: { open: boolean }) {
       <section className="idents">
         <h3>Identities</h3>
         <div>
-          <p className="note">Each agent or tunnel gets its own key, so every change says who made it. Agents connect to <code>http://127.0.0.1:8772/mcp</code> with the header <code>Authorization: Bearer</code> and their key.</p>
+          <p className="note">Each agent or tunnel gets its own key, so every change says who made it. Press a face to change it; agents can choose their own. Agents connect to <code>http://127.0.0.1:8772/mcp</code> with the header <code>Authorization: Bearer</code> and their key.</p>
           {err && <p className="note err" role="alert">{err}</p>}
           {shown && (
             <div className="shown" role="status">
@@ -49,6 +50,7 @@ export function Identities({ open }: { open: boolean }) {
               const used = Math.max(0, ...i.keys.map(k => k.last_used_at ?? 0))
               return (
                 <li key={i.id} className="irow-id">
+                  <FacePicker id={i.id} name={i.name} pic={i.pic} done={load} />
                   <input className="cname" defaultValue={i.name} aria-label="Identity name"
                     onBlur={e => e.target.value.trim() && e.target.value !== i.name && act(`identities/${i.id}/rename`, { name: e.target.value })}
                     onKeyDown={e => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />

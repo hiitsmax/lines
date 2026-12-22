@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal, flushSync } from 'react-dom'
-import { read, reader, write } from './storage.ts'
-import type { Note } from './types.ts'
+import { Face, usePeople } from './faces.tsx'
+import { api as server, onNotes, read, reader, write } from './storage.ts'
+import type { HeadsUp, Note } from './types.ts'
 
 // ---- Notes: Keep's model on Metro tiles. A note is a title and a bit of rich text (lists, checklists, headings,
 // bold), #tags written in the text, and @references to events, periods and paths kept as chips in the text.
@@ -24,15 +25,34 @@ const COLORS = ['', '#a4262c', '#ca5010', '#8e8cd8', '#038387', '#0063b1', '#5c2
 // A tile that only shifts up or down its column glides; one the columns rebalance into another column would fly
 // across the others, so it fades out where it was and in where it lands (keep: the note acted on still flies).
 const vtName = (id: number) => 'n' + String(id).replace('.', '_')
+// During a transition WebKit draws every tile in the first column. So for that time each tile stands at its place
+// on its own, out of the columns: it looks the same.
+const stand = (on: boolean) => {
+  const boards = [...document.querySelectorAll<HTMLElement>('.tiles')]
+  for (const b of boards) for (const e of [b, ...b.children] as HTMLElement[]) for (const k of ['columns', 'position', 'height', 'width', 'left', 'top', 'box-sizing']) e.style.removeProperty(k)
+  if (!on) return
+  const at = boards.map(b => [b, b.getBoundingClientRect(), ([...b.children] as HTMLElement[]).map(t => [t, t.getBoundingClientRect()] as const)] as const)
+  for (const [b, o, ts] of at) {
+    Object.assign(b.style, { columns: 'auto', position: 'relative', height: `${o.height}px` })
+    for (const [t, r] of ts) Object.assign(t.style, { position: 'absolute', boxSizing: 'border-box', left: `${r.left - o.left}px`, top: `${r.top - o.top}px`, width: `${r.width}px`, height: `${r.height}px` })
+  }
+}
+let turn = 0
 const vt = (f: () => void, keep?: number) => {
   if (!document.startViewTransition) return f()
+  const mine = ++turn
+  stand(true)
   // A transition cut short by the next one can leave its marks: the name is the part before the trailing _.
   const tiles = () => [...document.querySelectorAll<HTMLElement>('.tile')].filter(t => t.style.viewTransitionName)
   const name = (t: HTMLElement) => t.style.viewTransitionName.replace(/_+$/, '')
   const was = new Map(tiles().map(t => [name(t), t.getBoundingClientRect().left]))
   const moved: [HTMLElement, string][] = []
   document.startViewTransition(() => {
+    stand(false)
     flushSync(f)
+    // A tile that changes place is new to the page, its heads-up is not: no second entrance.
+    for (const a of document.getAnimations()) if ((a.effect as KeyframeEffect).target?.closest('.tile.unread') && a.effect!.getComputedTiming().endTime !== Infinity) a.finish()
+    stand(true)
     for (const t of tiles()) {
       const n = name(t), x = was.get(n)
       t.style.viewTransitionName = n
@@ -40,7 +60,22 @@ const vt = (f: () => void, keep?: number) => {
       t.style.viewTransitionName = n + '_'
       moved.push([t, n])
     }
-  }).finished.finally(() => { for (const [t, n] of moved) if (t.style.viewTransitionName.startsWith(n)) t.style.viewTransitionName = n })
+  }).finished.finally(() => { if (mine === turn) stand(false); for (const [t, n] of moved) if (t.style.viewTransitionName.startsWith(n)) t.style.viewTransitionName = n })
+}
+// While a tile makes room for a heads-up (or takes it back), the columns would rebalance halfway and throw notes from
+// one to the other. So each column starts, from the first frame, with the note it will start with at the end.
+const making = () => document.getAnimations().filter(a => ['room', 'border-top-width', 'padding-top'].includes((a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty))
+const holdColumns = () => {
+  const moving = making()
+  if (!moving.length) return
+  const tiles = [...document.querySelectorAll<HTMLElement>('.tiles > .tile')], now = moving.map(a => a.currentTime)
+  const free = () => { for (const t of tiles) t.style.breakBefore = '' }
+  free()
+  for (const a of moving) a.currentTime = Number(a.effect!.getComputedTiming().endTime) - 1
+  const x = tiles.map(t => t.getBoundingClientRect().left)
+  moving.forEach((a, i) => { a.currentTime = now[i] })
+  tiles.forEach((t, i) => { if (t.previousElementSibling && x[i] !== x[i - 1]) t.style.breakBefore = 'column' })
+  Promise.allSettled(moving.map(a => a.finished)).then(() => { if (!making().length) free() })
 }
 
 export function useNotes() {
@@ -54,6 +89,7 @@ export function useNotes() {
   const [toast, setToast] = useState<{ text: string; k: number } | null>(null)
   const snap = useRef<Note[] | null>(null), timer = useRef(0)
   useEffect(() => write('notes', notes), [notes])
+  useEffect(() => onNotes(setNotes), []) // an agent changed them
   const map = (id: number, f: (n: Note) => Note) => setNotes(ns => ns.map(n => (n.id === id ? f(n) : n)))
   // Archive and delete say so, with a way back, for five seconds.
   const tell = (text: string) => {
@@ -64,9 +100,14 @@ export function useNotes() {
   }
   return {
     notes, toast,
-    edit: (id: number, v: Partial<Note>) => map(id, n => ({ ...n, ...v, at: Date.now() })),
-    add: (v: Partial<Note> = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
-    copy: (n: Note) => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now() }, ...ns])),
+    edit: (id: number, v: Partial<Note>) => map(id, n => ({ ...n, ...v, at: Date.now(), by: 'me' })),
+    // The note was read (opened, then closed): its heads-up leaves the top. Neither the date nor the editor changes.
+    seen: (id: number) => {
+      const hu = notes.find(n => n.id === id)?.hu
+      if (hu && !hu.seen) map(id, n => (n.hu ? { ...n, hu: { ...n.hu, seen: true } } : n))
+    },
+    add: (v: Partial<Note> = {}) => { const n = { id: uid(), title: '', html: '', at: Date.now(), by: 'me', ...v }; vt(() => setNotes(ns => [n, ...ns])); return n.id },
+    copy: (n: Note) => vt(() => setNotes(ns => [{ ...n, id: uid(), pin: false, at: Date.now(), by: 'me', hu: undefined }, ...ns])),
     pin: (id: number) => vt(() => map(id, n => ({ ...n, pin: !n.pin })), id),
     archive: (id: number, a: boolean) => { tell(a ? 'Note archived' : 'Note unarchived'); vt(() => map(id, n => ({ ...n, arch: a, pin: false }))) },
     // Dragged onto another note: it takes that note's place (and its pinned or not), the rest make room.
@@ -265,6 +306,25 @@ function Actions({ n, api, after = () => {} }: { n: Note; api: NotesApi; after?:
   )
 }
 
+// An agent's heads-up along the top of the note: its face, then the line, which runs only when it does not fit.
+function Bubble({ hu }: { hu: HeadsUp }) {
+  const from = usePeople()[hu.by]
+  const box = useRef<HTMLSpanElement>(null!), line = useRef<HTMLSpanElement>(null!)
+  const [run, setRun] = useState(false)
+  useLayoutEffect(() => {
+    const o = new ResizeObserver(() => setRun(line.current.offsetWidth > box.current.clientWidth))
+    o.observe(box.current)
+    o.observe(line.current)
+    return () => o.disconnect()
+  }, [])
+  return (
+    <p className={`bubble${run ? ' run' : ''}`} style={{ '--d': `${Math.max(6, hu.text.length * 0.17)}s` }}>
+      <Face {...from} />
+      <span className="win" ref={box}><span className="belt"><span ref={line}>{hu.text}</span>{run && <span aria-hidden="true">{hu.text}</span>}</span></span>
+    </p>
+  )
+}
+
 // The note being dragged; only one at a time.
 let dragged: number | null = null
 
@@ -297,8 +357,10 @@ function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; o
     }
     open(n.id)
   }
+  const hu = n.hu && !n.hu.seen ? n.hu : undefined, folk = usePeople()
   return (
-    <article className={`tile${n.pin ? ' pinned' : ''}`} tabIndex={0} aria-label={n.title || textOf(n.html).slice(0, 60)}
+    <article className={`tile${n.pin ? ' pinned' : ''}${hu ? ' unread' : ''}`} tabIndex={0}
+      aria-label={(n.title || textOf(n.html).slice(0, 60)) + (hu ? `. Heads-up from ${folk[hu.by]?.name ?? 'an agent'}: ${hu.text}` : '')}
       style={{ '--c': n.color || undefined, viewTransitionName: named ? vtName(n.id) : undefined }}
       onPointerDown={press} onPointerUp={lift} onPointerLeave={lift} onClick={click}
       draggable={!reader}
@@ -308,6 +370,7 @@ function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; o
       onDragLeave={e => e.currentTarget.classList.remove('over')}
       onDrop={e => { e.preventDefault(); e.currentTarget.classList.remove('over'); if (dragged != null) api.move(dragged, n.id) }}
       onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && open(n.id)}>
+      {hu && <Bubble key={hu.at} hu={hu} />}
       {n.title && <h3>{n.title}</h3>}
       <div className="rt" dangerouslySetInnerHTML={{ __html: deco(n.html) }} />
       {!reader && !n.arch && (
@@ -319,14 +382,58 @@ function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; o
   )
 }
 
+// What happened to the note (server: note_log): the heads-ups it had, and between them who edited what.
+interface Past { id: number; at: number; by: string; by_id: string | null; did: string; changed: Record<string, unknown>; heads_up?: string }
+function Log({ n, label }: { n: Note; label: ReactNode }) {
+  const pop = useRef<HTMLDivElement>(null!), folk = usePeople()
+  const [past, setPast] = useState<Past[] | null>(null)
+  const show = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    Object.assign(pop.current.style, { right: `${Math.max(8, innerWidth - r.right)}px`, bottom: `${innerHeight - r.top + 6}px`, maxHeight: `${Math.min(420, r.top - 20)}px` })
+    server(`notes/${n.id}/history`).catch(() => [ // no server (the static demo, the reader): what the note itself knows
+      ...(n.hu ? [{ id: 1, at: n.hu.at / 1000, by_id: n.hu.by, did: 'changed', changed: {}, heads_up: n.hu.text }] : []),
+      ...(n.by && n.by !== n.hu?.by ? [{ id: 0, at: n.at / 1000, by_id: n.by, did: 'changed', changed: { text: 0 } }] : []),
+    ]).then(setPast)
+  }
+  // One line for a run of edits by the same writer; a reading is not news.
+  const rows = (past ?? []).filter(p => p.heads_up || p.did !== 'changed' || Object.keys(p.changed).length)
+    .filter((p, i, ps) => p.heads_up || p.did !== 'changed' || !i || ps[i - 1].by_id !== p.by_id || !!ps[i - 1].heads_up)
+  return (
+    <>
+      <button className="edited" popoverTarget={`log-${n.id}`} title="What happened to this note" onClick={show}>{label}</button>
+      <div ref={pop} id={`log-${n.id}`} popover="auto" className="log" aria-label="History of this note">
+        <h4>History</h4>
+        {past && !rows.length && <p>Nothing recorded yet.</p>}
+        <ol>
+          {rows.map(p => {
+            const who = folk[p.by_id ?? ''], mine = p.by_id === 'me'
+            return (
+              <li key={p.id} className={p.heads_up ? 'hu' : undefined}>
+                <Face {...(who ?? { name: p.by })} />
+                <p>{p.heads_up && <b>{p.heads_up}</b>}
+                  <small>{mine ? 'You' : who?.name ?? p.by}{!p.heads_up && ` ${p.did === 'changed' ? `edited the ${Object.keys(p.changed).join(', ')}` : `${p.did} the note`}`} · {when(p.at * 1000)}</small></p>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    </>
+  )
+}
+
 // The note open, over everything: title, text, tools, the same actions as its tile.
 function Sheet({ n, api, refs, onRef, close }: { n: Note; api: NotesApi; refs: Ref[]; onRef: (r: string) => void; close: () => void }) {
   const d = useRef<HTMLDialogElement>(null), ed = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { d.current!.showModal() }, [])
   const shut = () => d.current?.open && d.current.close()
+  // First time in: the heads-up is on top. Next times: at the bottom right, until you are the one who edits.
+  const folk = usePeople()
+  const { hu, by } = n, agent = by && by !== 'me' ? folk[by]?.name ?? 'an agent' : ''
+  const last = hu?.seen && (agent || hu.at >= n.at) ? hu : undefined
   return (
     <dialog ref={d} className="sheet-note" style={{ '--c': n.color || undefined }}
-      onClose={() => { api.tidy(n.id); close() }} onClick={e => e.target === d.current && shut()}>
+      onClose={() => { api.tidy(n.id); api.seen(n.id); close() }} onClick={e => e.target === d.current && shut()}>
+      {hu && !hu.seen && <Bubble key={hu.at} hu={hu} />}
       <div className="in">
         <input readOnly={reader} className="nt" value={n.title} placeholder="Title" aria-label="Title" onChange={e => api.edit(n.id, { title: e.target.value })} />
         {reader ? <div className="rt" dangerouslySetInnerHTML={{ __html: deco(n.html) }} /> : <Editor html={n.html} set={html => api.edit(n.id, { html })} refs={refs} edRef={ed} autoFocus={!n.html || n.html.startsWith('<span class="ref"')} />}
@@ -337,7 +444,10 @@ function Sheet({ n, api, refs, onRef, close }: { n: Note; api: NotesApi; refs: R
       <footer>
         {!reader && <Tools ed={ed} />}
         {!reader && <Actions n={n} api={api} after={shut} />}
-        <small>Edited {when(n.at)}</small>
+        <Log n={n} label={<>
+          {last && <><Face {...folk[last.by]} /><q>{last.text}</q></>}
+          <span>Edited {by && `by ${agent || 'you'} · `}{when(n.at)}</span>
+        </>} />
         <button className="shut" onClick={shut}>Close</button>
       </footer>
     </dialog>
@@ -351,6 +461,10 @@ export function NoteBoard({ api, refs, onRef, slots, open }: { api: NotesApi; re
   const [tag, setTag] = useState<string | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const sheet = api.notes.find(n => n.id === openId)
+  // The heads-ups wait for the first time the page is open, so you see them come.
+  const [seen, setSeen] = useState(open)
+  useEffect(() => { if (open) setSeen(true) }, [open])
+  useLayoutEffect(holdColumns, [api.notes, tag, arch])
   const turn = (a: boolean) => { setArch(a); setTag(null) }
 
   const panel = (mine: boolean) => {
@@ -383,7 +497,7 @@ export function NoteBoard({ api, refs, onRef, slots, open }: { api: NotesApi; re
   }
 
   return (
-    <div className={`board${arch ? ' arch' : ''}`}>
+    <div className={`board${arch ? ' arch' : ''}${seen ? '' : ' wait'}`}>
       <div className="track">
         {panel(false)}
         {panel(true)}
@@ -404,7 +518,7 @@ export function Attached({ it, api, refs, onRef }: { it: Ref; api: NotesApi; ref
   const [list, setList] = useState(false)
   const [openId, setOpenId] = useState<number | null>(null)
   const d = useRef<HTMLDialogElement>(null!)
-  useLayoutEffect(() => { if (list) d.current.showModal() }, [list])
+  useLayoutEffect(() => { if (list) { d.current.showModal(); holdColumns() } }, [list])
   const ns = api.notes.filter(n => refsIn(n.html).includes(it.ref))
   const sheet = api.notes.find(n => n.id === openId)
   const seed = () => `<span class="ref" contenteditable="false" data-ref="${it.ref}" style="--l: ${it.color}">${esc(`${it.emoji ?? ''} ${it.name}`.trim())}</span>&nbsp;`

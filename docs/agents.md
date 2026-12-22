@@ -17,6 +17,14 @@ python server/lines_server.py identity "Codex" --type agent --key-file ~/.config
 Each key file holds only the key (mode 600). Run the command again to rotate a key: the old one stops
 working. In **Settings › Identities** you see every identity and revoke it.
 
+Each identity has a name and a face. Press the face in **Settings › Identities** to pick an icon or upload an
+image; an agent can choose its own with the `update_identity` tool. If an agent changed its name, rotate its key
+with the new name.
+
+To try agents without your own data, run `npm run demo:agents` (the demo life on a server of its own), open
+http://localhost:5180/#notes, and in another terminal run `npm run demo:agents:act`: two agents set a face,
+edit a note and leave heads-ups on it.
+
 ## 2. Export the keys
 
 Each agent reads its own variable. Add this to `~/.zshenv` (or your shell's equivalent): it reads the key

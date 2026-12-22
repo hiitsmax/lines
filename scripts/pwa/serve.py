@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
                     if state.get("mode") != "real":
                         raise ValueError("Not the real store")
                     state = {"mode": "real", "today": state.get("today"), "version": state["version"],
-                             "docs": {k: v for k, v in state["docs"].items() if k in DOCS}}
+                             "people": state.get("people", {}), "docs": {k: v for k, v in state["docs"].items() if k in DOCS}}
                 else:
                     state = {"version": state["version"]}
                 return self.send_body(200, json.dumps(state, ensure_ascii=False).encode(), "application/json; charset=utf-8")

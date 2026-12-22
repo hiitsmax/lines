@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "demo", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--mode", "demo", "--port", "5199", "--strictPort"], "port": 5199 }
+    { "name": "demo", "runtimeExecutable": "npx", "runtimeArgs": ["vite", "--mode", "demo", "--port", "5199", "--strictPort"], "port": 5199 },
+    { "name": "agents", "runtimeExecutable": "npm", "runtimeArgs": ["run", "demo:agents"], "port": 5180 }
   ]
 }

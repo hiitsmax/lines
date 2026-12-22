@@ -4,6 +4,8 @@
   "type": "module",
   "scripts": {
     "demo": "vite --mode demo",
+    "demo:agents": "sh scripts/demo-agents.sh",
+    "demo:agents:act": "sh -c 'P=../bridge/dots-bridge/.venv/bin/python; [ -x $P ] || P=python3; exec $P server/check_agents.py 6'",
     "build:demo": "vite build --mode demo",
     "dev": "vite",
     "build": "vite build",

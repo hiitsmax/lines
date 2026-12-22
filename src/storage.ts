@@ -1,13 +1,23 @@
 // Lines' data live in the local server (server/lines_server.py): SQLite, every change saved with who made
 // it. The app reads them once at start (hydrate, before App loads), keeps a copy here, and write() sends
 // only the leaves that changed. When an agent changes something, the page reloads at the next quiet moment.
+import type { Person } from './types.ts'
+
 const H = { 'x-path': '1' }
 export const reader = import.meta.env?.MODE === 'reader'
+// Who writes here (names and pictures), and what to tell when it, or the notes, change on the server.
+let folk: Record<string, Person> = {}
+const told = new Set<() => void>()
+export const people = () => folk
+export const onPeople = (f: () => void) => { told.add(f); return () => { told.delete(f) } }
+const setPeople = (p: Record<string, Person>) => { if (json(p) !== json(folk)) { folk = p; for (const f of told) f() } }
+let notesCame: ((v: any) => void) | null = null
+export const onNotes = (f: (v: any) => void) => { notesCame = f; return () => { notesCame = null } }
 // The documents (paths, events, periods, prefs, notes, font) are plain JSON: their shapes are in types.ts.
 let docs: Record<string, any> = {}
 const base: Record<string, any> = {}, timers: Record<string, ReturnType<typeof setTimeout> | null> = {}, busy: Record<string, boolean> = {}
 let seen = 0
-export let mode = 'real', fixedToday: string | null = null, me: string | null = null
+export let mode = 'real', fixedToday: string | null = null
 
 const json = (v: unknown) => JSON.stringify(v)
 const clone = (v: any) => (v === undefined ? undefined : JSON.parse(json(v)))
@@ -73,8 +83,16 @@ async function poll() {
     if (!fixedToday && new Date().toLocaleDateString('sv') !== born) return location.reload()
     if (version <= seen) return
     const s = await (await fetch('/api/state', { headers: H })).json()
-    if (Object.keys({ ...s.docs, ...base }).some(k => json(s.docs[k]) !== json(base[k]))) location.reload()
-    else seen = s.version
+    if (!quiet()) return // you started to write meanwhile: next tick
+    setPeople(s.people ?? {})
+    const other = Object.keys({ ...s.docs, ...base }).filter(k => json(s.docs[k]) !== json(base[k]))
+    if (other.some(k => k !== 'notes' || !notesCame)) return location.reload()
+    seen = s.version
+    if (!other.length) return
+    // Only the notes: they change in place, so a heads-up arrives while you look.
+    base.notes = clone(s.docs.notes)
+    docs.notes = s.docs.notes
+    notesCame!(clone(s.docs.notes) ?? [])
   } catch { /* server away: try at the next tick */ }
 }
 
@@ -94,6 +112,7 @@ export async function demo() {
   const events = Object.fromEntries(d.EVENTS.map(({ id, ...e }) => [String(id), e]))
   docs = { paths: { added: d.LINES.filter(l => l.id !== 'vita'), edit: {}, removed: [] }, events,
     periods: d.PERIODS, notes: d.NOTES }
+  folk = d.PEOPLE
   mode = 'demo'
   fixedToday = d.TODAY
 }
@@ -113,7 +132,7 @@ export async function hydrate() {
   const s = await r.json()
   docs = s.docs
   for (const k in docs) base[k] = clone(docs[k])
-  ;({ mode, me } = s)
+  setPeople(s.people ?? {})
   fixedToday = s.today
   seen = s.version
   setInterval(poll, 5000)

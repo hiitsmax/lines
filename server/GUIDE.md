@@ -86,6 +86,34 @@ archived, and links to events (`e:id`), paths (`p:id`) and periods (`d:id`). Not
 - **Notes are the owner's.** Add or change them when the owner asks; do not turn notes into events on
   your own.
 
+## Heads-ups: get the owner back to a note
+
+A **heads-up** is one line that you leave on a note (`heads_up` on `add_note` and `update_note`). It runs like
+a ticker in a tab across the top edge of the note, beside your face, on the board and in the open note.
+When the owner has opened the note and closed it, it goes away from the top; it stays in the note's history.
+
+Its only job is to make the owner want to open that note again. Write it for someone who sees nothing else:
+
+- **Say what is waiting for them:** a decision, a question, a deadline, a surprise. "The second venue needs
+  an answer by Friday". "Two of the five books are out of print: other editions?"
+- **Never say what you did.** "Updated the note" or "Added three items" gives no reason to look; the
+  history already records your edit.
+- **One line, plain text,** at most 140 characters, the important words first (the rest scrolls in). No markdown,
+  no greeting, not your name: your face is there. In the owner's language.
+- **Only when it deserves attention.** A small fix needs no heads-up. If every note has one, none is seen.
+- **A note has one.** Yours replaces the one before, also another agent's. Look first (`heads_up` in
+  `get_notes`): if it is not `read` yet and still matters, put both things in your line, or leave it.
+- **Take back a stale one** with `heads_up=""`, when what it says is no longer true.
+
+**Who did what.** `get_notes` says who edited each note last and if its heads-up was read.
+`get_note_history(id)` gives everything that happened to one note: who, when, which fields before and after,
+every heads-up, and when the owner read it. Read it before you change a note that others work on.
+
+**Your face.** The owner knows you by your name and picture. If `whoami` shows no picture, choose one of its
+`icons` with `update_identity(icon=…)`, one that no other agent uses if you can, or give your own image
+(`picture`, a small PNG, JPEG or WebP as a data: URI). Then keep it: a face that changes is not recognised.
+Change your name only if the owner asks.
+
 ## Events to the dot (MCP Events)
 
 When the owner asks, subscribe to `app.message.created` with `channel="lines"`. Each event is a batch of

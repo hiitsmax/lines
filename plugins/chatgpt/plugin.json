@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "lines",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Read and change your Lines timeline from ChatGPT: paths, events, periods, notes, and events when it changes.",
   "author": { "name": "hiitsmax", "url": "https://github.com/hiitsmax" },
   "homepage": "https://github.com/hiitsmax/lines",

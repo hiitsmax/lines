@@ -1,6 +1,6 @@
 // The demo life: a fictional person, invented for this repo. w: 1 routine, 2 notable, 3 milestone.
 // `npm run demo` reads it straight in the browser; the server can also seed it (LINES_MODE=demo ... seed-demo).
-import type { LifeEvent, LineDef, Note, Period } from './types.ts'
+import type { LifeEvent, LineDef, Note, Period, Person } from './types.ts'
 export const TODAY = '2026-12-13'
 export const HORIZON = '9999-12-31'
 
@@ -191,13 +191,18 @@ export const PERIODS: Period[] = [
 ]
 
 const ref = (r: string, color: string, label: string) => `<span class="ref" contenteditable="false" data-ref="${r}" style="--l: ${color}">${label}</span>&nbsp;`
+export const PEOPLE: Record<string, Person> = {
+  me: { name: 'Me', pic: 'roundel' }, claude: { name: 'Claude', pic: 'spark' }, codex: { name: 'Codex', pic: 'prompt' },
+}
 export const NOTES: Note[] = [
-  { id: 1, title: 'Why lines', pin: true, color: '#0063b1', at: 1765600000000,
+  { id: 1, title: 'Why lines', pin: true, color: '#0063b1', at: 1765600000000, by: 'me',
     html: 'Time only goes one way. But I walk many paths in that one direction. #lines' },
-  { id: 2, title: 'Wedding', color: '#c30052', at: 1765500000000,
+  { id: 2, title: 'Wedding', color: '#c30052', at: 1765500000000, by: 'claude',
+    hu: { by: 'claude', text: 'Two venues are free on 19 June. The second one needs an answer by Friday.', at: 1765500000000 },
     html: `Venue by February. Ask ${ref('p:p-family', '#1FA05A', '🏠 Family')}about the date. #wedding` },
-  { id: 3, title: 'Fieldnote 1.0', at: 1765400000000,
+  { id: 3, title: 'Fieldnote 1.0', at: 1765400000000, by: 'me',
     html: `Cut scope: <b>search</b> waits. ${ref('p:l-field', '#E4322B', '🧭 Fieldnote')}#work` },
-  { id: 4, title: 'Books', color: '#498205', at: 1765300000000,
+  { id: 4, title: 'Books', color: '#498205', at: 1765300000000, by: 'codex',
+    hu: { by: 'codex', text: 'Added Invisible Cities, from your chat with Maya', at: 1765300000000, seen: true },
     html: '<ul><li>The Design of Everyday Things</li><li>Four Thousand Weeks</li><li>Invisible Cities</li></ul>' },
 ]

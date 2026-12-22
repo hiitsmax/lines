@@ -16,6 +16,8 @@ Run with the dots-bridge venv (no other dependencies):
 """
 
 import asyncio
+import base64
+import binascii
 import html
 import json
 import logging
@@ -32,7 +34,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from store import DOCS, Conflict, Store, diff  # noqa: E402
+from store import DOCS, Conflict, Store, diff, same_id  # noqa: E402
 
 ROOT = HERE.parent
 DEMO = os.environ.get("LINES_MODE") == "demo"
@@ -44,6 +46,9 @@ USER_KEY = CONF / ("demo-user.key" if DEMO else "user.key")
 DEMO_TODAY = "2026-12-13"  # the demo's frozen "today" (src/data.ts)
 HORIZON = "9999-12-31"  # "sooner or later": an event in mind with no date
 CHANNEL = "lines"
+FACES = json.loads((ROOT / "src" / "faces.json").read_text())  # the icons an identity can pick (the app draws them)
+PIC_MAX = 100_000  # characters of a data: image; it is shown at 28 px
+HEADS_UP_MAX = 140
 log = logging.getLogger("path")
 
 os.umask(0o077)
@@ -121,6 +126,16 @@ def by_id(a, b, label, inner=None):
     return out
 
 
+def note_change(a, b):
+    hu = b.get("hu")
+    if hu != a.get("hu"):
+        rest = {k: v for k, v in b.items() if k not in ("hu", "at", "by")} != {k: v for k, v in a.items() if k not in ("hu", "at", "by")}
+        said_ = (f"read the heads-up on {note_label(b)}" if hu and hu.get("seen") else
+                 f"heads-up on {note_label(b)}: {hu['text']}" if hu else f"cleared the heads-up on {note_label(b)}")
+        return [said_] + ([f"changed {note_label(b)}"] if rest else [])
+    return [f"changed {note_label(b)}"]
+
+
 def note_label(n):
     return "note '" + ((n.get("title") or text_of(n.get("html")))[:50] or "empty") + "'"
 
@@ -168,14 +183,60 @@ def said(doc, changes, state):
         elif doc == "periods":
             out += [x + " (period)" for x in by_id(a or [], b or [], lambda x: f"'{x.get('name')}'")]
         elif doc == "notes":
-            out += by_id(a or [], b or [], note_label)
+            out += by_id(a or [], b or [], note_label, note_change)
         elif doc == "identities":
             name = (b or {}).get("name") if len(p) == 1 else NAMES().get(p[0], p[0])
             out.append(f"identity '{name}': " + ("created" if len(p) == 1 else "renamed" if p[-1] == "name"
-                                                 else "keys revoked" if b is None else "new key"))
+                                                 else f"picture → {b}" if p[-1] == "pic" else "keys revoked" if b is None else "new key"))
         else:
             out.append(f"settings: {doc}{'.' + '.'.join(map(str, p)) if p else ''} changed")
     return out
+
+
+def people():
+    """Name and picture of every identity, for the app and for the history. "me" is the app's owner."""
+    out = {i["id"]: {"name": i["name"], "pic": i["pic"]} for i in store.identities()}
+    owner_ = next((i["id"] for i in store.identities() if i["type"] == "user"), None)
+    return out | ({"me": out[owner_]} if owner_ else {})
+
+
+def note_log(id, limit=30):
+    """The history of one note, for the app and for agents: who, when, what; a heads-up with its text."""
+    names, out = people(), []
+    WORDS = {"html": "text", "color": "colour", "pin": "pinned", "arch": "archived"}
+    for h in store.note_history(id, limit):
+        f = dict(h["fields"])
+        old, hu = f.pop("hu", (None, None))
+        e = {"id": h["id"], "at": h["at"], "by_id": h["identity_id"],
+             "by": names.get(h["identity_id"], {}).get("name", "system"), "did": h["did"],
+             "changed": {WORDS.get(k, k): [text_of(x) if k == "html" else x for x in v] for k, v in f.items()}}
+        if hu and not hu.get("seen"):
+            e["heads_up"] = hu["text"]
+        elif hu and old and h["did"] == "changed":
+            e["read_heads_up"] = hu["text"]
+        elif old and not hu and h["did"] == "changed":
+            e["cleared_heads_up"] = old["text"]
+        out.append(e)
+    return out
+
+
+def check_pic(pic):
+    """An icon's name, or a small PNG, JPEG or WebP as a data: URI. Nothing else: the app shows it as it is."""
+    if pic in FACES:
+        return pic
+    m = re.fullmatch(r"data:image/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)", pic or "")
+    if not m:
+        raise ValueError(f"a picture is one of the icons ({', '.join(FACES)}) or data:image/png|jpeg|webp;base64,…")
+    if len(pic) > PIC_MAX:
+        raise ValueError(f"the picture is too large ({len(pic)} characters, at most {PIC_MAX}): 128 x 128 px is enough")
+    try:
+        raw = base64.b64decode(m[2], validate=True)
+    except binascii.Error:
+        raise ValueError("the picture is not valid base64") from None
+    if not {"png": raw.startswith(b"\x89PNG\r\n\x1a\n"), "jpeg": raw.startswith(b"\xff\xd8\xff"),
+            "webp": raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"}[m[1]]:
+        raise ValueError(f"the picture is not a {m[1]} image")
+    return pic
 
 
 def NAMES():
@@ -191,7 +252,8 @@ def entry(row, state):
 # ---------------------------------------------------------------- note HTML from agents: an allowlist
 
 class Clean(HTMLParser):
-    TAGS = {"b", "i", "u", "strong", "em", "h1", "h2", "br", "div", "p", "ul", "ol", "li", "span"}
+    TAGS = {"b", "i", "u", "strong", "em", "h3", "h4", "br", "div", "p", "ul", "ol", "li", "span"}
+    AS = {"h1": "h3", "h2": "h4"}  # the app's own Heading and Subheading
     CLASSES = {"ref", "check", "done", "tag"}
 
     def __init__(self):
@@ -199,6 +261,7 @@ class Clean(HTMLParser):
         self.out = []
 
     def handle_starttag(self, tag, attrs):
+        tag = self.AS.get(tag, tag)
         if tag not in self.TAGS:
             return
         keep = []
@@ -215,6 +278,7 @@ class Clean(HTMLParser):
         self.out.append(f"<{tag}" + "".join(f' {k}="{html.escape(v)}"' for k, v in keep) + ">")
 
     def handle_endtag(self, tag):
+        tag = self.AS.get(tag, tag)
         if tag in self.TAGS and tag != "br":
             self.out.append(f"</{tag}>")
 
@@ -329,9 +393,45 @@ def need_paths(paths, by):
 
 @mcp.tool(**READ)
 async def whoami() -> dict:
-    """Your identity on Lines (name, type user|agent, scopes) and today's date."""
+    """Your identity on Lines (name, type user|agent, scopes, picture), the icons you can pick with
+    update_identity, and today's date."""
     w = who()
-    return {k: w[k] for k in ("name", "type", "scopes")} | {"today": today(), "demo": DEMO}
+    pic = store.identity(w["identity_id"])["pic"]
+    return {k: w[k] for k in ("name", "type", "scopes")} | {
+        "picture": "custom image" if pic and pic.startswith("data:") else pic, "icons": list(FACES),
+        "today": today(), "demo": DEMO}
+
+
+@mcp.tool(**WRITE)
+async def update_identity(name: str | None = None, icon: str | None = None, picture: str | None = None) -> dict:
+    """Choose how the owner sees you: your name and your face, on every heads-up and edit you make. Only yours changes.
+
+    icon: one of the names in whoami's icons. picture instead: your own image, a data: URI (PNG, JPEG or
+    WebP, 128 x 128 px, at most 100,000 characters). The owner can change both in Settings."""
+    w = writer()
+    iid = w["identity_id"]
+    if name is None and icon is None and picture is None:
+        raise ToolError("give a name, an icon or a picture")
+    if icon is not None and picture is not None:
+        raise ToolError("give an icon or a picture, not both")
+    if icon is not None and icon not in FACES:
+        raise ToolError(f"unknown icon; pick one of {', '.join(FACES)}")
+    aid = None
+    if name is not None:
+        name = " ".join(name.split())
+        taken = {i["name"].casefold() for i in store.identities() if i["id"] != iid} | {"you", "me", "system"}
+        if not 0 < len(name) <= 40 or name.casefold() in taken:
+            raise ToolError("a name has 1 to 40 characters and is not used by another identity")
+    try:
+        pic = check_pic(icon or picture) if icon or picture else None
+    except ValueError as exc:
+        raise ToolError(str(exc)) from None
+    if name is not None and name != w["name"]:
+        store.rename_identity(iid, name, w, "mcp")
+        aid = store.version()
+    if pic:
+        aid = store.set_pic(iid, pic, w, "mcp") or aid
+    return ok(aid)
 
 
 @mcp.tool(**READ)
@@ -604,17 +704,19 @@ def note_id():
 
 def find(items, id, what):
     for x in items:
-        if str(x.get("id")) == str(id):
+        if same_id(x.get("id"), id):
             return x
     raise ToolError(f"no {what} {id}")
 
 
 @mcp.tool(**READ)
 async def get_notes(query: str = "", tag: str = "", archived: bool = False) -> list[dict]:
-    """The owner's notes, newest first: title, text, tags (#words), links (e:event, p:path, d:period).
-    archived=True lists the archive instead."""
+    """The owner's notes, newest first: title, text, tags (#words), links (e:event, p:path, d:period), who
+    edited it last, and its heads-up (read: the owner opened the note since). archived=True lists the archive
+    instead. For everything that happened to one note, get_note_history."""
     who()
-    out = []
+    out, names = [], people()
+    name = lambda i: names.get(i, {}).get("name") if i else None
     for n in store.get("notes"):
         t = text_of(n.get("html"))
         if bool(n.get("arch")) != archived or (query and query.lower() not in (n.get("title", "") + " " + t).lower()):
@@ -624,21 +726,47 @@ async def get_notes(query: str = "", tag: str = "", archived: bool = False) -> l
             continue
         out.append({"id": n["id"], "title": n.get("title", ""), "text": t, "html": n.get("html", ""), "tags": tags,
                     "links": re.findall(r'data-ref="([^"]+)"', n.get("html", "")), "pinned": bool(n.get("pin")),
-                    "color": n.get("color") or None,
+                    "color": n.get("color") or None, "edited_by": name(n.get("by")),
+                    "heads_up": {"by": name(n["hu"]["by"]), "text": n["hu"]["text"], "read": bool(n["hu"].get("seen"))}
+                    if n.get("hu") else None,
                     "updated": datetime.fromtimestamp(n.get("at", 0) / 1000).astimezone().isoformat(timespec="minutes")})
     return out
 
 
+@mcp.tool(**READ)
+async def get_note_history(id: float, limit: int = 30) -> list[dict]:
+    """Everything that happened to one note, newest first: who (by) and when, which fields changed ([before,
+    after]), each heads-up with its text (heads_up), when the owner read one (read_heads_up) and
+    when one was taken away (cleared_heads_up)."""
+    who()
+    out = note_log(id, max(1, min(limit, 200)))
+    if not out:
+        raise ToolError(f"no history for note {id}")
+    return [{k: v for k, v in e.items() if k not in ("id", "by_id")}
+            | {"at": datetime.fromtimestamp(e["at"]).astimezone().isoformat(timespec="seconds")} for e in out]
+
+
+def heads_up_of(text, w, at):
+    text = " ".join(text.split())
+    if len(text) > HEADS_UP_MAX:
+        raise ToolError(f"a heads-up is one line of at most {HEADS_UP_MAX} characters (this one has {len(text)})")
+    return {"by": w["identity_id"], "text": text, "at": at} if text else None
+
+
 @mcp.tool(**WRITE)
-async def add_note(text: str = "", title: str = "", html: str | None = None, color: str = "", pinned: bool = False) -> dict:
+async def add_note(text: str = "", title: str = "", html: str | None = None, color: str = "", pinned: bool = False,
+                   heads_up: str = "") -> dict:
     """Add a note (an observation or something to remember). text: plain text, #tags work, new lines kept.
     html instead of text: rich text (b, i, u, h1, h2, ul/ol/li, ul class="check" for a checklist).
     A link to an event, path or period: <span class="ref" contenteditable="false" data-ref="e:ID">name</span>
-    (e:event id, p:path id, d:period id)."""
+    (e:event id, p:path id, d:period id).
+    heads_up: one line that runs across the top of the note until the owner opens it (see update_note)."""
     w = writer()
     if not (text.strip() or title.strip() or (html and text_of(html))):
         raise ToolError("an empty note is not kept")
-    n = {"id": note_id(), "title": title, "html": note_html(text, html), "at": time.time() * 1000}
+    n = {"id": note_id(), "title": title, "html": note_html(text, html), "at": time.time() * 1000, "by": w["identity_id"]}
+    if hu := heads_up_of(heads_up, w, n["at"]):
+        n["hu"] = hu
     if color:
         n["color"] = color
     if pinned:
@@ -649,8 +777,15 @@ async def add_note(text: str = "", title: str = "", html: str | None = None, col
 
 @mcp.tool(**WRITE)
 async def update_note(id: float, text: str | None = None, title: str | None = None, html: str | None = None,
-                      color: str | None = None, pinned: bool | None = None, archived: bool | None = None) -> dict:
-    """Change a note: its text (or html), title, colour, pinned, archived. Only what is given changes."""
+                      color: str | None = None, pinned: bool | None = None, archived: bool | None = None,
+                      heads_up: str | None = None) -> dict:
+    """Change a note: its text (or html), title, colour, pinned, archived. Only what is given changes.
+
+    heads_up: one line of plain text (at most 140 characters) that runs like a ticker across the top of the
+    note, beside your face, until the owner opens it. It must make them want to open this note again: say
+    what is new for them or what they must decide ("The second venue needs an answer by Friday"), not what you
+    did ("Updated the note"). In the owner's language. A note has one: yours replaces the one before, which stays
+    in get_note_history. It can go alone, with no other change. "" takes it away."""
     w = writer()
     find(store.get("notes"), id, "note")
     v = {k: x for k, x in (("title", title), ("color", color), ("pin", pinned), ("arch", archived)) if x is not None}
@@ -658,8 +793,13 @@ async def update_note(id: float, text: str | None = None, title: str | None = No
         v["html"] = note_html(text, html)
     if archived:
         v["pin"] = False
-    _, aid = change("notes", lambda ns: [{**n, **v, "at": time.time() * 1000} if str(n.get("id")) == str(id) else n
-                                         for n in ns], w)
+    at = time.time() * 1000
+    if v:
+        v |= {"at": at, "by": w["identity_id"]}
+    if heads_up is not None:
+        v["hu"] = heads_up_of(heads_up, w, at)
+    _, aid = change("notes", lambda ns: [{k: x for k, x in {**n, **v}.items() if k != "hu" or x}
+                                         if same_id(n.get("id"), id) else n for n in ns], w)
     return ok(aid)
 
 
@@ -668,7 +808,7 @@ async def delete_note(id: float) -> dict:
     """Delete a note for good (history keeps a copy). To keep it out of sight, archive it instead."""
     w = writer()
     find(store.get("notes"), id, "note")
-    _, aid = change("notes", lambda ns: [n for n in ns if str(n.get("id")) != str(id)], w)
+    _, aid = change("notes", lambda ns: [n for n in ns if not same_id(n.get("id"), id)], w)
     return ok(aid)
 
 
@@ -909,7 +1049,7 @@ def api(f):
 async def get_state(r, w):
     return JSONResponse({"mode": "demo" if DEMO else "real", "today": today() if DEMO else None,
                          "me": {"id": w["identity_id"], "name": w["name"]}, "version": store.version(),
-                         "docs": store.written()})
+                         "people": people(), "docs": store.written()})
 
 
 @api
@@ -964,6 +1104,12 @@ async def history(r, w):
 
 
 @api
+async def note_history(r, w):
+    return JSONResponse([e | {"by_id": "me"} if e["by_id"] == w["identity_id"] else e
+                         for e in note_log(r.path_params["id"], 100)])
+
+
+@api
 async def identities(r, w):
     if r.method == "POST":
         b = await r.json()
@@ -982,6 +1128,8 @@ async def identity(r, w):
         return JSONResponse({"key": store.new_key(iid, w, "app")})
     if act == "revoke":
         store.revoke(iid, w, "app")
+    elif act == "pic":
+        store.set_pic(iid, check_pic((await r.json()).get("pic")), w, "app")
     elif act == "rename":
         store.rename_identity(iid, (await r.json()).get("name", ""), w, "app")
     else:
@@ -992,7 +1140,7 @@ async def identity(r, w):
 api_app = Starlette(routes=[
     Route("/api/state", get_state), Route("/api/version", get_version),
     Route("/api/patch", patch, methods=["POST"]), Route("/api/import", import_local, methods=["POST"]),
-    Route("/api/history", history), Route("/api/identities", identities, methods=["GET", "POST"]),
+    Route("/api/history", history), Route("/api/notes/{id}/history", note_history), Route("/api/identities", identities, methods=["GET", "POST"]),
     Route("/api/identities/{id}/{act}", identity, methods=["POST"]),
 ])
 
@@ -1036,7 +1184,7 @@ def seed_demo(argv):
         sys.exit("run with LINES_MODE=demo")
     if any(store.get(k) for k in ("paths", "events")):
         sys.exit(f"{DB} already has data: delete it to seed again")
-    js = "import * as d from %s; console.log(JSON.stringify({LINES: d.LINES, EVENTS: d.EVENTS, periods: d.PERIODS, notes: d.NOTES}))" % json.dumps(
+    js = "import * as d from %s; console.log(JSON.stringify({LINES: d.LINES, EVENTS: d.EVENTS, periods: d.PERIODS, notes: d.NOTES, people: d.PEOPLE}))" % json.dumps(
         (ROOT / "src" / "data.ts").as_uri())
     d = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", js], text=True))
     old = json.loads(Path(argv[0]).read_text()) if argv else {}
@@ -1056,6 +1204,9 @@ def seed_demo(argv):
     for k, v in docs.items():
         store.mutate(k, lambda _, v=v: v, None, "seed")
     ensure_owner()
+    store.set_pic(store.identities()[0]["id"], d["people"].pop("me")["pic"])
+    for id, p in d["people"].items():  # the agents of its notes; `identity NAME` gives one a key
+        store.db.execute("insert into identities values(?, ?, 'agent', ?, ?)", (id, p["name"], time.time(), p["pic"]))
     print(f"demo seeded: {len(added)} paths, {len(events)} events{', with ' + argv[0] if argv else ''}")
 
 
