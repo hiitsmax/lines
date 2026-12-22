@@ -64,10 +64,14 @@ const quiet = () => {
     !(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))
 }
 
+const born = new Date().toLocaleDateString('sv')
 async function poll() {
   try {
     const { version } = await (await fetch('/api/version', { headers: H })).json()
-    if (version <= seen || !quiet()) return
+    if (!quiet()) return
+    // Past midnight, Today is another day (TODAY is read once, at the start).
+    if (!fixedToday && new Date().toLocaleDateString('sv') !== born) return location.reload()
+    if (version <= seen) return
     const s = await (await fetch('/api/state', { headers: H })).json()
     if (Object.keys({ ...s.docs, ...base }).some(k => json(s.docs[k]) !== json(base[k]))) location.reload()
     else seen = s.version

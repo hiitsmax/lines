@@ -116,7 +116,8 @@ export function buildView(route: string[], zoom?: string | null, only?: ((e: Lif
     const top = [...events].sort((a, b) => b.w - a.w || a.date.localeCompare(b.date))[0]
     const grain = st.map(s => s.grain).sort((a, b) => RANK[b] - RANK[a])[0]
     return { stations: st.sort((a, b) => a.ci - b.ci), events, top, grain, date: events[0].date, future: events[0].date > TODAY }
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.stations[0].ci - b.stations[0].ci)
+  // Within a day by time; what has no time lasts all day, so it comes last (the list shows the newest first).
+  }).sort((a, b) => a.date.localeCompare(b.date) || (a.top.time ?? '24').localeCompare(b.top.time ?? '24') || a.stations[0].ci - b.stations[0].ci)
 
   let oggi = rows.findIndex(r => r.future)
   if (oggi < 0) oggi = rows.length

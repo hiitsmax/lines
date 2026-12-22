@@ -90,6 +90,11 @@ export const since = (a: string, b: string) => {
 export type DescRow = Row & { end: string }
 export const toDesc = (rows: Row[]): DescRow[] => rows.map(r => (r.oggi ? { ...r, date: TODAY, end: TODAY } : { ...r, end: r.events.at(-1)!.date })).reverse()
 
+// Where "You are here" goes among today's rows: under the last one still to come (all-day ones count as such),
+// or right under Today when everything is done. now: HH:MM.
+export const ahead = (r: DescRow, now: string) => !r.top.time || r.top.time > now
+export const hereAt = (desc: DescRow[], now: string) => desc.findLastIndex(r => r.oggi || (r.date === TODAY && ahead(r, now)))
+
 // Rows unfold from the anchor: the nearer, the sooner.
 export const unfold = (i: number, ai: number): CSSProperties => ({ '--d': Math.min(Math.abs(i - ai), 14), '--dir': i < ai ? -1 : 1 })
 export const anchorIndex = (rows: DescRow[], a: Anchor | null | undefined) => {

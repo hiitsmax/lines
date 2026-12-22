@@ -44,6 +44,12 @@
   .lv .mon { left: 8px; font-size: 11px; }
   .lv .cday.fold { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; text-align: right; height: auto; }
   .lv .since { left: calc(var(--rail) - 38px); font-size: 11px; }
+  /* The Today band: narrower, the pill gives only the time. */
+  .lv .here b { left: calc(var(--rail) - 9px); padding: 3px 7px; font-size: 13px; }
+  .lv .here b span { display: none; }
+  .lv .here::after { left: calc(var(--rail) - 9px); }
+  .lv .state { right: 12px; font-size: 16px; }
+  .lv .item.today:not(.pinned) > .name { margin-right: 24px; }
   .lv .stop { stroke-width: 3.5; }
   .lv .period .edge { stroke-width: 2; }
   .lv .cross .air { stroke-width: 10; }

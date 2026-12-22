@@ -1,12 +1,12 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react'
-import { count, eventi, long, mindOf, span } from '../lib/format.ts'
+import { count, day, eventi, long, mindOf, span } from '../lib/format.ts'
 import { branches, HORIZON, pathTo, rhythm, score, TODAY } from '../model.ts'
 import { reader } from '../storage.ts'
 import type { LifeEvent, Period, Prefs, TimeCfg } from '../types.ts'
 import { center, type Anchor } from './anchor.ts'
 import { Inset, type Nb } from './Inset.tsx'
 import { Hint, Pips } from './parts.tsx'
-import { CAL, dayN, dayS, monthLane, MON, since, turn, unfold, weekOf, type DescRow, type Space } from './time.ts'
+import { ahead, CAL, dayN, dayS, hereAt, monthLane, MON, since, turn, unfold, weekOf, type DescRow, type Space } from './time.ts'
 
 // What the rows need from LineView: the rows and the room under them, which one is hovered or open, and the handlers.
 export interface RowsView {
@@ -35,15 +35,22 @@ export interface RowsView {
   setPrefs: Dispatch<SetStateAction<Prefs>>
   nb: Nb
   mine: Period[]
+  now: string
+  todays: number
 }
 
 // The small line above a title: the period the event belongs to, then in italic when it happens (its rhythm, its time).
 export const kickOf = (e: LifeEvent | undefined, mine: Period[]) =>
   [e?.period != null && mine.find(p => String(p.id) === String(e.period))?.name, e && rhythm(e)] as const
+// The colours of a row's lines, one above the other in even parts.
+const tabs = (cs: string[]) => `linear-gradient(${cs.map((c, k) => `${c} ${(k / cs.length) * 100}% ${((k + 1) / cs.length) * 100}%`).join(', ')})`
 // The list beside the lines: a row per stop, newest first, with the room under each (its empty days, its ruler).
 export function drawRows(v: RowsView) {
   const { desc, ai, off, cfg, space, route, go, setLit, pin, at, hover, gaps, shut, pinned, setHeld, setPin, enter, leave,
-    editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine } = v
+    editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine, now, todays } = v
+  const here = hereAt(desc, now)
+  // Under a row of today: the time now, on a red line across the band.
+  const mark = <span className="here"><b><span>You are here </span>{now}</b></span>
   let lastYear: string | null = null
   return (<ol className="line">
     {desc.flatMap((r, i) => {
@@ -77,26 +84,30 @@ export function drawRows(v: RowsView) {
           <span className="when">{cfg.empty === 'calendar' && <>{wk(dayN(TODAY))}{+TODAY.slice(8)}</>}</span>
           <span />
           <span className="pips" />
-          <span className="name">Today <small>{long(TODAY)}</small></span>
+          <span className="name">Today <small>{desc[i + 1]?.date === TODAY ? long(TODAY) : `${day(TODAY)} · ${todays ? `${eventi(todays)} hidden` : 'no events'}`}</small></span>
+          {here === i && mark}
         </li>
       ), room]
-      const y = r.end.slice(0, 4), newYear = y !== lastYear && r.end !== HORIZON
-      lastYear = y
+      // A row of today is a panel in the Today band, in its lines' colours; Today gives the date, so the row gives its time.
+      const today = r.date === TODAY, next = today && ahead(r, now)
+      const y = r.end.slice(0, 4), newYear = !today && y !== lastYear && r.end !== HORIZON
+      if (!today) lastYear = y
       const grouped = r.stations.find(s => s.col.kids.length)
       const lines = r.stations.length > 1 ? r.stations.map(s => s.col) : grouped ? branches(grouped).map(b => b.line) : [r.stations[0].col]
       const b = desc[i + 1]
       // A second event on the day of the row above gives no date again: one day, one number.
-      const sameDay = i && !desc[i - 1].oggi && desc[i - 1].date === r.end && r.date === r.end && !(r.events.length === 1 && r.top.end)
+      const sameDay = (today && r.end === TODAY && !r.top.end) || i && !desc[i - 1].oggi && desc[i - 1].date === r.end && r.date === r.end && !(r.events.length === 1 && r.top.end)
       const end = r.events.length === 1 && r.top.end ? r.top.end : r.end
       const month = lane && r.date.slice(0, 7) === end.slice(0, 7) ? MON[+end.slice(5, 7) - 1] : null
-      const [kick, when] = kickOf(r.top, mine)
+      const [kick, when] = kickOf(today ? { ...r.top, time: undefined } : r.top, mine)
       const ago = (cfg.elapsed || cfg.empty === 'text') && b && !b.oggi && r.date !== HORIZON ? since(r.date, b.end) : null
       return [(
-        <li key={r.top.id} data-i={i} data-k={i} data-id={r.top.id} data-date={r.date} data-end={r.end} style={style}
-          className={`item${r.future ? ' future' : ''}${mindOf(r) ? ' mind' : ''}${score(r.top) >= 4 ? ' big' : ''}${pin === i ? ' pinned' : ''}${at === i ? ' open' : ''}`}>
+        <li key={r.top.id} data-i={i} data-k={i} data-id={r.top.id} data-date={r.date} data-end={r.end}
+          style={today ? { ...style, '--l': r.stations.at(-1)!.col.color, '--tabs': tabs(r.stations.map(s => s.col.color)) } : style}
+          className={`item${today ? ` today${next ? '' : ' done'}` : ''}${r.future ? ' future' : ''}${mindOf(r) ? ' mind' : ''}${score(r.top) >= 4 ? ' big' : ''}${pin === i ? ' pinned' : ''}${at === i ? ' open' : ''}`}>
           {tick}{mon}
           {cfg.dividers === 'day' && (cfg.empty === 'calendar' || cfg.empty === 'compressed') && !sameDay && r.end !== HORIZON && <i className="tick day mid" aria-hidden="true" />}
-          <span className="when">{newYear && <b>{y}</b>}{!sameDay && wk(dayN(r.end))}{!sameDay && <span className="when-date">{month && <span className="row-month">{month} </span>}{span(r.date, end, short)}</span>}</span>
+          <span className="when">{newYear && <b>{y}</b>}{!sameDay && wk(dayN(r.end))}{!sameDay && <span className="when-date">{month && <span className="row-month">{month} </span>}{span(r.date, end, short)}</span>}{today && <span className="at">{r.top.time ?? 'all day'}</span>}</span>
           {ago && <small className="since" title="Since the event before">{ago}</small>}
           <span />
           <Pips lines={lines} again={!!r.top.repeat?.length} lit={setLit} go={(r, a) => r.join('/') !== route.join('/') && go(r, a)} />
@@ -117,6 +128,8 @@ export function drawRows(v: RowsView) {
               <Hint lines={lines} n={count(r)} />
             </button>
           )}
+          {today && r.top.time && (next || !mindOf(r)) && <i className="state" aria-hidden="true">{next ? '→' : '✓'}</i>}
+          {here === i && mark}
           {(pin === i || (shut.current === i && hover !== i && gaps[i] > 1)) && (
             <div className="inset" style={{ '--h': `${gaps[i] ?? 0}px` }}>
               <Inset r={r} mine={mine} innerRef={insetRef} hides={hidesOf(r.top)} prefs={prefs} setPrefs={setPrefs} editEvent={editEvent} nb={nb} enter={id => go(pathTo(id), center())} />

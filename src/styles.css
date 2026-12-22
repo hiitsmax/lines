@@ -638,3 +638,28 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .device-view label { display: grid; gap: 6px; color: var(--muted); min-width: 0; max-width: 100%; }
 .device-view select { max-width: 100%; min-height: 44px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--plate); color: var(--enamel); font: inherit; }
 .device-settings-button { position: fixed; z-index: 8; left: max(10px, env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); width: 44px; height: 44px; text-align: center; border-radius: 50%; border: 1px solid var(--rule); background: var(--ground); color: var(--enamel); font: 500 21px/1 system-ui; }
+
+/* The Today band, like a metro sign: Today on a light panel, then a panel per event of today in its line's colour.
+   Its rows keep the rows' height, so the lines and their stops need nothing new. */
+.lv { --bx: calc(var(--rail) - 32px + var(--track)); --here: #e24b4a; }
+.lv .item.oggi, .lv .item.today { background: color-mix(in srgb, var(--enamel) 5%, transparent); }
+/* You are here spills out of its row: these rows are never skipped (that would cut it). */
+.lv .item:is(.oggi, .today):not(.open):not(.pinned):not(:hover) { content-visibility: visible; }
+.lv .line .item.oggi::before, .lv .line .item.today::before { display: block; top: 4px; bottom: 4px; left: var(--bx); right: 0; width: auto; opacity: 1; }
+.lv .line .item.oggi::before { background: var(--enamel); }
+.lv .line .item.today::before { background: var(--tabs) 0 0 / 8px 100% no-repeat, color-mix(in srgb, var(--l) 24%, var(--ground)); }
+.lv .line .item.today.done::before { background: var(--tabs) 0 0 / 8px 100% no-repeat, color-mix(in srgb, var(--l) 12%, var(--ground)); }
+.lv .item.oggi .name { color: var(--ground); }
+.lv .item.oggi .name small { color: #4a4e53; }
+.lv .item.today .pips { position: relative; }
+.lv .item.today:not(.pinned) > .name { margin-right: 36px; }
+.lv .item.today.done .name { color: var(--muted); }
+.lv .item.today .at { color: var(--enamel); }
+.lv .item.today.done .at { color: var(--muted); }
+.lv .state { position: absolute; right: 28px; top: 50%; translate: 0 -50%; font: 600 20px/1 var(--text); color: var(--enamel); pointer-events: none; }
+.lv .done .state { color: var(--muted); }
+.lv .item:has(> .here) { z-index: 1; }
+.lv .here { position: absolute; left: 0; right: 0; bottom: 0; height: 0; pointer-events: none; }
+.lv .here::after { content: ''; position: absolute; top: -1px; left: calc(var(--rail) - 44px); right: 0; height: 2px; background: var(--here); }
+.lv .here b { position: absolute; left: calc(var(--rail) - 44px); translate: -100% -50%; padding: 3px 9px; border-radius: 999px; background: #b93432; color: #fff; font: 700 14px/1 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lv .item.pinned .here { display: none; }

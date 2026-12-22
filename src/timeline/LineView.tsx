@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type PointerEvent, type RefObject, type SetStateAction } from 'react'
 import { calm } from '../lib/util.ts'
-import { buildView, byId, inLine, pathTo, periodsOf, TODAY } from '../model.ts'
+import { buildView, byId, EVENTS, inLine, pathTo, periodsOf, TODAY } from '../model.ts'
 import { catOf, LEVELS } from '../settings/prefs.ts'
 import type { LifeEvent, Period, PeriodDraft, PeriodView, Prefs } from '../types.ts'
 import { center, mark, morph, restore, rowAt, shot, toOggi, type Anchor } from './anchor.ts'
 import { lanesFor, P, PG, PHONE, previewOf, S, spansOf, TR, Z, type Joint, type Pt, type Track } from './geometry.ts'
-import { useDrawLoop, useGapTween, useMonthFloat, type Drag } from './hooks.ts'
+import { useDrawLoop, useGapTween, useMonthFloat, useNow, type Drag } from './hooks.ts'
 import type { Nb } from './Inset.tsx'
 import { Ghost } from './parts.tsx'
 import { drawRows } from './rows.tsx'
@@ -45,6 +45,9 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
   const ai = useMemo(() => anchorIndex(desc, focus.current), [desc])
   const cfg = useMemo(() => timeOf(prefs, detail), [prefs, detail])
   const space = useMemo(() => spaceOf(desc, cfg), [desc, cfg])
+  const now = useNow()
+  // Today's events on these paths, shown at this level or not.
+  const todays = useMemo(() => EVENTS.filter(e => e.date === TODAY && cols.some(c => inLine(e, c.id))).length, [cols, ver])
   const [t, setT] = useState(trunk && !calm() ? 0 : 1)
   const [hover, setHover] = useState<number | null>(null)
   const [pin, setPin] = useState<number | null>(null)
@@ -381,7 +384,7 @@ export function LineView({ route, anchor, go, detail, setDetail, prefs, setPrefs
         {/* The rows don't change with zoom (their height comes from --row), so a pinch or a line's slide
             redraws only the tracks above, not every row. */}
         {useMemo(() => drawRows({ desc, ai, off, cfg, space, route, go, setLit, pin, at, hover, gaps, shut, pinned, setHeld, setPin, enter, leave,
-          editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine }), [desc, ai, pin, at, hover, gaps, prefs, route, cols, detail, nb, editEvent, go, space, cfg, mine])}
+          editEvent, insetRef, hidesOf, prefs, setPrefs, nb, mine, now, todays }), [desc, ai, pin, at, hover, gaps, prefs, route, cols, detail, nb, editEvent, go, space, cfg, mine, now, todays])}
       </div>
     </main>
   )

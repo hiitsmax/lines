@@ -1,8 +1,16 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { calm } from '../lib/util.ts'
 import { BAND, GAP } from './geometry.ts'
 import type { DescRow } from './time.ts'
 import type { TimeCfg } from '../types.ts'
+
+// The time now, HH:MM, kept current.
+const clock = () => new Date().toTimeString().slice(0, 5)
+export function useNow() {
+  const [now, set] = useState(clock)
+  useEffect(() => { const t = setInterval(() => set(clock()), 5000); return () => clearInterval(t) }, [])
+  return now
+}
 
 // A period being drawn: its moving end follows the pointer, a little behind it.
 export interface Drag { ci: number; y0: number; y1: number; sy: number; moved: boolean; x0?: number }

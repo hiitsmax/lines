@@ -44,6 +44,17 @@ const guide = readFileSync(new URL('../server/GUIDE.md', import.meta.url), 'utf8
 for (const agent of ['claude-code', 'codex', 'chatgpt'])
   assert.equal(readFileSync(new URL(`../plugins/${agent}/skills/lines/SKILL.md`, import.meta.url), 'utf8').split('\n---\n\n')[1], guide, `${agent} skill = server/GUIDE.md`)
 console.log('ok plugin skills match the guide')
+{ // The Today band: today's events by time, newest first, and "You are here" between done and still to come.
+  const { setEvents, TODAY } = await import('../src/model.ts')
+  const { toDesc, hereAt } = await import('../src/timeline/time.ts')
+  const ev = (time, title) => ({ date: TODAY, title, time, lines: ['l-field'] })
+  setEvents({ a: ev('08:30', 'Gym'), b: ev('20:00', 'Dinner'), c: ev(undefined, 'Birthday'), d: ev('10:30', 'Call'), e: { ...ev('09:00', 'Later'), date: '2999-01-01' } })
+  const desc = toDesc(buildView(['vita'], 'e').rows), name = i => desc[i].oggi ? 'Today' : desc[i].top.title
+  assert.deepEqual(desc.map((_, i) => name(i)), ['Later', 'Today', 'Birthday', 'Dinner', 'Call', 'Gym'])
+  assert.deepEqual(['07:00', '15:42', '20:00'].map(t => name(hereAt(desc, t))), ['Gym', 'Dinner', 'Birthday'])
+  setEvents({}); assert.equal(hereAt(toDesc(buildView(['vita'], 'e').rows), '12:00'), 0, 'an empty day: under Today')
+  console.log('ok today band')
+}
 { // Trackpad paging (src/paging.ts): one page per sideways swipe, nothing for a scroll, on a simulated clock.
   let now = 0, timers = [], id = 0
   globalThis.setTimeout = (f, ms = 0) => { timers.push({ at: now + ms, f, id: ++id }); return id }
