@@ -481,7 +481,7 @@ main.lv { transition: --track 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
 .tile:hover .pin, .tile:focus-within .pin, .tile .pin[aria-pressed='true'] { opacity: 1; }
 .tile .pin[aria-pressed='true'] svg { fill: currentColor; animation: pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1); }
 @keyframes pop { 40% { scale: 1.35; rotate: -12deg; } }
-.tile .acts { position: absolute; left: 8px; right: 8px; bottom: 6px; display: flex; gap: 2px; opacity: 0; translate: 0 6px; transition: opacity 0.2s, translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.tile .acts { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px 6px; display: flex; gap: 2px; opacity: 0; translate: 0 6px; transition: opacity 0.2s, translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .tile:hover .acts, .tile:focus-within .acts { opacity: 1; translate: 0 0; }
 .acts button, .tile .pin, .sheet-note .tools button { display: grid; place-items: center; min-width: 34px; height: 34px; color: var(--enamel); transition: background 0.15s, scale 0.12s; }
 .acts button:hover, .tile .pin:hover, .sheet-note .tools button:hover { background: #ffffff1f; }

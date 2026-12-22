@@ -271,7 +271,11 @@ let dragged: number | null = null
 // A tile: the note as you read it. Checkboxes, tags and chips answer right on the tile; the rest opens it.
 // Pressed, it tilts toward the finger, like a Metro tile. Held and moved, it drags (not its text) to a new place.
 function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; open: (id: number) => void; onRef: (r: string) => void; onTag?: (t: string) => void; named?: boolean }) {
+  // The icons and the strip around them are not the note: a press there neither tilts the tile (the icon would
+  // move from under the finger) nor opens it.
+  const onTools = (e: React.SyntheticEvent) => !!(e.target as Element).closest('button, .acts')
   const press = (e: React.PointerEvent<HTMLElement>) => {
+    if (onTools(e)) return
     const r = e.currentTarget.getBoundingClientRect()
     e.currentTarget.style.setProperty('--tx', `${((e.clientY - r.top) / r.height - 0.5) * -10}deg`)
     e.currentTarget.style.setProperty('--ty', `${((e.clientX - r.left) / r.width - 0.5) * 10}deg`)
@@ -280,7 +284,7 @@ function Tile({ n, api, open, onRef, onTag, named }: { n: Note; api: NotesApi; o
   const lift = (e: React.PointerEvent<HTMLElement>) => e.currentTarget.classList.remove('press')
   const click = (e: React.MouseEvent<HTMLElement>) => {
     const at = e.target as Element
-    if (at.closest('button')) return
+    if (onTools(e)) return
     const ref = at.closest<HTMLElement>('.ref'), tag = at.closest<HTMLElement>('.tag'), li = at.closest('ul.check > li')
     if (ref) return onRef(ref.dataset.ref!)
     if (tag && onTag) return onTag(tag.dataset.tag!.toLowerCase())
