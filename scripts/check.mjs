@@ -44,3 +44,24 @@ const guide = readFileSync(new URL('../server/GUIDE.md', import.meta.url), 'utf8
 for (const agent of ['claude-code', 'codex', 'chatgpt'])
   assert.equal(readFileSync(new URL(`../plugins/${agent}/skills/lines/SKILL.md`, import.meta.url), 'utf8').split('\n---\n\n')[1], guide, `${agent} skill = server/GUIDE.md`)
 console.log('ok plugin skills match the guide')
+{ // Trackpad paging (src/paging.ts): one page per sideways swipe, nothing for a scroll, on a simulated clock.
+  let now = 0, timers = [], id = 0
+  globalThis.setTimeout = (f, ms = 0) => { timers.push({ at: now + ms, f, id: ++id }); return id }
+  globalThis.clearTimeout = x => { timers = timers.filter(t => t.id !== x) }
+  Date.now = () => now
+  const run = until => { for (;;) { timers.sort((a, b) => a.at - b.at); const t = timers[0]; if (!t || t.at > until) break; timers.shift(); now = t.at; t.f() } now = until }
+  const { WheelGestures } = await import('wheel-gestures')
+  const { paging } = await import('../src/paging.ts')
+  let side = 0; const turns = []
+  const wg = WheelGestures({ preventWheelAction: 'x', reverseSign: false })
+  wg.on('wheel', paging({ side: () => side, first: -2, last: 2, settle: to => { turns.push(to); side = to }, panNow: () => side, setPan() {}, stop() {}, width: () => 1440 }))
+  const swipe = (dx, dy, n = 12) => { for (let i = 0; i < n; i++) { run(now + 16); wg.feedWheel({ deltaX: dx, deltaY: dy, deltaZ: 0, deltaMode: 0, timeStamp: now }) }
+    for (let v = dx, w = dy; Math.abs(v) + Math.abs(w) > 0.5; v *= 0.9, w *= 0.9) { run(now + 16); wg.feedWheel({ deltaX: v, deltaY: w, deltaZ: 0, deltaMode: 0, timeStamp: now }) }
+    run(now + 1500) }
+  swipe(6, 0); assert.deepEqual(turns, [1], 'a sideways swipe and its momentum turn one page')
+  swipe(3, 9); assert.deepEqual(turns, [1], 'a scroll with a little sideways turns no page')
+  swipe(-6, 1); assert.deepEqual(turns, [1, 0], 'a swipe back turns back')
+  swipe(1, 0, 3); assert.deepEqual(turns, [1, 0], 'a touch of a few px turns no page')
+  side = 2; swipe(6, 0); assert.deepEqual(turns, [1, 0], 'no page past the last')
+  console.log('ok trackpad paging')
+}
